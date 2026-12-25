@@ -343,6 +343,7 @@ public static class GameDataLoader
             $"[GameDataLoader] 已从 Resources/{manifestResourcePath} 加载 {data.Stages.Count} 个阶段、" +
             $"{data.Messages.Count} 张卡牌、{data.Intents.Count} 个意图、{data.Cases.Count} 个对战关、{data.Stories.Count} 段剧情。");
 
+        GameDataValidator.Validate(data, logSummary: true);
         return data;
     }
 

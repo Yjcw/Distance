@@ -119,39 +119,6 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!21 &3511097
-Material:
-  serializedVersion: 8
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: Microsoft YaHei UI
-  m_Shader: {fileID: 10101, guid: 0000000000000000e000000000000000, type: 0}
-  m_Parent: {fileID: 0}
-  m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
-  m_InvalidKeywords: []
-  m_LightmapFlags: 4
-  m_EnableInstancingVariants: 0
-  m_DoubleSidedGI: 0
-  m_CustomRenderQueue: -1
-  stringTagMap: {}
-  disabledShaderPasses: []
-  m_LockedProperties: 
-  m_SavedProperties:
-    serializedVersion: 3
-    m_TexEnvs:
-    - _MainTex:
-        m_Texture: {fileID: 1104973181}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    m_Ints: []
-    m_Floats: []
-    m_Colors:
-    - _Color: {r: 1, g: 1, b: 1, a: 1}
-  m_BuildTextureStacks: []
-  m_AllowLocking: 1
 --- !u!1 &15063754
 GameObject:
   m_ObjectHideFlags: 0
@@ -790,6 +757,7 @@ GameObject:
   - component: {fileID: 71919152}
   - component: {fileID: 71919151}
   - component: {fileID: 71919153}
+  - component: {fileID: 71919154}
   m_Layer: 0
   m_Name: SessionController
   m_TagString: Untagged
@@ -809,12 +777,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7db65143b40c6ba4090fa7aad604bbcd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  activeCase: {fileID: 11400000, guid: 3b5995571245d1b4bb4ac36a5777ea1c, type: 2}
-  startupConversations:
-  - {fileID: 11400000, guid: 3b5995571245d1b4bb4ac36a5777ea1c, type: 2}
-  queuedIncomingConversations:
-  - {fileID: 11400000, guid: e95d8a906e1e74c4e954adc3b532699e, type: 2}
-  selectFirstConversationOnStart: 0
   hudView: {fileID: 1732969966}
 --- !u!4 &71919152
 Transform:
@@ -845,8 +807,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   loadFromJsonConfig: 1
   manifestResourcePath: GameData/manifest
-  initialStage: {fileID: 11400000, guid: f9a79d3147417a647bc34cdf5b44b7a3, type: 2}
+  initialStage: {fileID: 0}
   sessionController: {fileID: 71919151}
+--- !u!114 &71919154
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 71919150}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73c160b729ce13744909ab2fdc4a2924, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  sfxSource: {fileID: 0}
+  sfxMessageSent: {fileID: 0}
+  sfxIncomingMessage: {fileID: 0}
+  sfxBarrierBroken: {fileID: 0}
+  sfxBacklash: {fileID: 0}
+  sfxPartnerDangerHit: {fileID: 0}
+  sfxBattleCompleted: {fileID: 0}
+  sfxBattleFailed: {fileID: 0}
+  sfxStageChanged: {fileID: 0}
 --- !u!224 &76742189 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 5407092797321556190, guid: de676083a09f01445ac2443bf9985406, type: 3}
@@ -1536,7 +1519,7 @@ PrefabInstance:
     - target: {fileID: 1546686080006710088, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: previewMessage
       value: 
-      objectReference: {fileID: 11400000, guid: 0d80497c2ec5062438ca012693b77c24, type: 2}
+      objectReference: {fileID: 0}
     - target: {fileID: 1546686080006710088, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: overridePreviewState
       value: 1
@@ -1860,7 +1843,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7808829712152575353, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 35
+      value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 7808829712152575353, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: m_AnchoredPosition.y
@@ -2317,39 +2300,6 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 6813121364642433281, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
   m_PrefabInstance: {fileID: 224610505}
   m_PrefabAsset: {fileID: 0}
---- !u!128 &294032347
-Font:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: Microsoft YaHei UI
-  serializedVersion: 5
-  m_LineSpacing: 30.480469
-  m_DefaultMaterial: {fileID: 3511097}
-  m_FontSize: 24
-  m_Texture: {fileID: 1104973181}
-  m_AsciiStartOffset: 0
-  m_Tracking: 1
-  m_CharacterSpacing: 0
-  m_CharacterPadding: 1
-  m_ConvertCase: -2
-  m_CharacterRects: []
-  m_KerningValues: []
-  m_PixelScale: 0.1
-  m_FontData: 
-  m_Ascent: 24.375
-  m_Descent: 0
-  m_DefaultStyle: 0
-  m_FontNames:
-  - Microsoft YaHei UI
-  - Microsoft YaHei
-  - SimHei
-  - Arial
-  m_FallbackFonts: []
-  m_FontRenderingMode: 0
-  m_UseLegacyBoundsCalculation: 0
-  m_ShouldRoundAdvanceValue: 1
 --- !u!1 &294776018
 GameObject:
   m_ObjectHideFlags: 0
@@ -8178,52 +8128,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1098290365}
   m_CullTransparentMesh: 1
---- !u!28 &1104973181
-Texture2D:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: Microsoft YaHei UI
-  m_ImageContentsHash:
-    serializedVersion: 2
-    Hash: 00000000000000000000000000000000
-  m_IsAlphaChannelOptional: 0
-  serializedVersion: 3
-  m_Width: 0
-  m_Height: 0
-  m_CompleteImageSize: 0
-  m_MipsStripped: 0
-  m_TextureFormat: 4
-  m_MipCount: 1
-  m_IsReadable: 1
-  m_IsPreProcessed: 0
-  m_IgnoreMipmapLimit: 0
-  m_MipmapLimitGroupName: 
-  m_StreamingMipmaps: 0
-  m_StreamingMipmapsPriority: 0
-  m_VTOnly: 0
-  m_AlphaIsTransparency: 0
-  m_ImageCount: 1
-  m_TextureDimension: 2
-  m_TextureSettings:
-    serializedVersion: 2
-    m_FilterMode: 1
-    m_Aniso: 1
-    m_MipBias: 0
-    m_WrapU: 0
-    m_WrapV: 0
-    m_WrapW: 0
-  m_LightmapFormat: 0
-  m_ColorSpace: 1
-  m_PlatformBlob: 
-  image data: 0
-  _typelessdata: 
-  m_StreamData:
-    serializedVersion: 2
-    offset: 0
-    size: 0
-    path: 
 --- !u!1001 &1106477539
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -10196,6 +10100,10 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1546686080006710088, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
+      propertyPath: previewMessage
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 1546686080006710088, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: overridePreviewState
       value: 1
       objectReference: {fileID: 0}
@@ -10397,7 +10305,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7808829712152575353, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 35
+      value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 7808829712152575353, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: m_AnchoredPosition.y
@@ -11234,7 +11142,7 @@ PrefabInstance:
     - target: {fileID: 1546686080006710088, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: previewMessage
       value: 
-      objectReference: {fileID: 11400000, guid: a40270aa3d7e636459ec9c9710b1dc8c, type: 2}
+      objectReference: {fileID: 0}
     - target: {fileID: 1546686080006710088, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: overridePreviewState
       value: 1
@@ -11501,7 +11409,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7808829712152575353, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 35
+      value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 7808829712152575353, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: m_AnchoredPosition.y
@@ -14289,7 +14197,7 @@ PrefabInstance:
     - target: {fileID: 1546686080006710088, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: previewMessage
       value: 
-      objectReference: {fileID: 11400000, guid: d6f93575ce1b726499816cb523d3683e, type: 2}
+      objectReference: {fileID: 0}
     - target: {fileID: 1546686080006710088, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: overridePreviewState
       value: 1
@@ -14564,7 +14472,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7808829712152575353, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 35
+      value: 16
       objectReference: {fileID: 0}
     - target: {fileID: 7808829712152575353, guid: 5bb171aaf5e340349a29d2890106614e, type: 3}
       propertyPath: m_AnchoredPosition.y

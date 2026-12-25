@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+#region 核心游戏事件载荷（Struct 零 GC）
+
+public readonly struct ConversationOpenedEvent
+{
+    public readonly string ConversationId;
+    public readonly ConversationMode Mode;
+    public readonly bool FirstTimeOpened;
+
+    public ConversationOpenedEvent(string conversationId, ConversationMode mode, bool firstTimeOpened)
+    {
+        ConversationId = conversationId;
+        Mode = mode;
+        FirstTimeOpened = firstTimeOpened;
+    }
+}
+
+public readonly struct IncomingMessageEvent
+{
+    public readonly string ConversationId;
+    public readonly bool IsNewConversation;
+    public readonly bool IsCurrentlyOpen;
+
+    public IncomingMessageEvent(string conversationId, bool isNewConversation, bool isCurrentlyOpen)
+    {
+        ConversationId = conversationId;
+        IsNewConversation = isNewConversation;
+        IsCurrentlyOpen = isCurrentlyOpen;
+    }
+}
+
+public readonly struct StoryFlagEvent
+{
+    public readonly string ConversationId;
+    public readonly string Flag;
+
+    public StoryFlagEvent(string conversationId, string flag)
+    {
+        ConversationId = conversationId;
+        Flag = flag;
+    }
+}
+
+public readonly struct BattleMessageSentEvent
+{
+    public readonly string ConversationId;
+    public readonly SendMessageResult Result;
+    public readonly bool ZeroBarrierJustUnlocked;
+
+    public BattleMessageSentEvent(string conversationId, SendMessageResult result, bool zeroBarrierJustUnlocked)
+    {
+        ConversationId = conversationId;
+        Result = result;
+        ZeroBarrierJustUnlocked = zeroBarrierJustUnlocked;
+    }
+}
+
+public readonly struct BattlePartnerTurnEvent
+{
+    public readonly string ConversationId;
+    public readonly PartnerTurnResult Result;
+
+    public BattlePartnerTurnEvent(string conversationId, PartnerTurnResult result)
+    {
+        ConversationId = conversationId;
+        Result = result;
+    }
+}
+
+public readonly struct BattleFinishedEvent
+{
+    public readonly string ConversationId;
+    public readonly SessionOutcome Outcome;
+    public readonly SessionFailReason FailReason;
+
+    public BattleFinishedEvent(string conversationId, SessionOutcome outcome, SessionFailReason failReason)
+    {
+        ConversationId = conversationId;
+        Outcome = outcome;
+        FailReason = failReason;
+    }
+}
+
+public readonly struct StageChangedEvent
+{
+    public readonly string StageId;
+    public readonly string StageTitle;
+
+    public StageChangedEvent(string stageId, string stageTitle)
+    {
+        StageId = stageId;
+        StageTitle = stageTitle;
+    }
+}
+
+#endregion
+
+/// <summary>
+/// 极简类型安全全局事件总线：
+/// 负责解耦核心流程与横切系统（音效、动效、头像情绪差分、统计/存档、章节导演），
+/// 后续扩展新系统只需 Subscribe 对应事件，无需修改核心控制器。
+/// </summary>
+public static class GameEventBus
+{
+    private static readonly Dictionary<Type, Delegate> Handlers = new Dictionary<Type, Delegate>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ClearAll()
+    {
+        Handlers.Clear();
+    }
+
+    public static void Subscribe<T>(Action<T> handler) where T : struct
+    {
+        if (handler == null) return;
+        Type key = typeof(T);
+        if (Handlers.TryGetValue(key, out Delegate existing))
+            Handlers[key] = Delegate.Combine(existing, handler);
+        else
+            Handlers[key] = handler;
+    }
+
+    public static void Unsubscribe<T>(Action<T> handler) where T : struct
+    {
+        if (handler == null) return;
+        Type key = typeof(T);
+        if (!Handlers.TryGetValue(key, out Delegate existing)) return;
+
+        Delegate remaining = Delegate.Remove(existing, handler);
+        if (remaining == null) Handlers.Remove(key);
+        else Handlers[key] = remaining;
+    }
+
+    public static void Publish<T>(T evt) where T : struct
+    {
+        if (!Handlers.TryGetValue(typeof(T), out Delegate del)) return;
+        (del as Action<T>)?.Invoke(evt);
+    }
+}

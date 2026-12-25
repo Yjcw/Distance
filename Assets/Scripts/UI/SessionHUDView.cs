@@ -72,17 +72,10 @@ public class SessionHUDView : MonoBehaviour
     [SerializeField] private Button endRestartButton;
     [SerializeField] private Button endContinueButton;
 
-    // 轻量对象池：复用手牌、历史气泡与剧情回复选项，切换零 GC 抖动
-    private readonly List<MessageItemView> handItemPool = new List<MessageItemView>();
-    private int activeHandCount;
-    private bool hasClearedPreviewHand;
-
-    private readonly List<ChatBubbleView> chatBubblePool = new List<ChatBubbleView>();
-    private int activeChatCount;
-    private bool hasClearedPreviewChat;
-
-    private readonly List<StoryReplyOptionView> storyReplyPool = new List<StoryReplyOptionView>();
-    private int activeStoryReplyCount;
+    // 统一泛型对象池：复用手牌、历史气泡与剧情回复选项
+    private UIPool<MessageItemView> handPool;
+    private UIPool<ChatBubbleView> chatPool;
+    private UIPool<StoryReplyOptionView> storyReplyPool;
 
     private float targetBarrierFill = 1f;
     private float targetStabilityFill = 1f;
@@ -102,6 +95,28 @@ public class SessionHUDView : MonoBehaviour
 
     private void Awake()
     {
+        handPool = new UIPool<MessageItemView>(
+            messageItemPrefab,
+            handContainer,
+            onCreated: item =>
+            {
+                item.Clicked += HandleMessageClicked;
+                item.HoverChanged += HandleMessageHoverChanged;
+            },
+            onDispose: item =>
+            {
+                item.Clicked -= HandleMessageClicked;
+                item.HoverChanged -= HandleMessageHoverChanged;
+            });
+
+        chatPool = new UIPool<ChatBubbleView>(chatBubblePrefab, chatContentRoot);
+
+        storyReplyPool = new UIPool<StoryReplyOptionView>(
+            storyReplyOptionPrefab,
+            storyReplyContainer,
+            onCreated: item => item.Clicked += HandleStoryReplyClicked,
+            onDispose: item => item.Clicked -= HandleStoryReplyClicked);
+
         if (sessionListView != null)
             sessionListView.ConversationSelected += HandleConversationSelected;
         if (sendButton != null)
@@ -130,20 +145,9 @@ public class SessionHUDView : MonoBehaviour
         if (sessionListView != null)
             sessionListView.ConversationSelected -= HandleConversationSelected;
 
-        for (int i = 0; i < handItemPool.Count; i++)
-        {
-            if (handItemPool[i] != null)
-            {
-                handItemPool[i].Clicked -= HandleMessageClicked;
-                handItemPool[i].HoverChanged -= HandleMessageHoverChanged;
-            }
-        }
-
-        for (int i = 0; i < storyReplyPool.Count; i++)
-        {
-            if (storyReplyPool[i] != null)
-                storyReplyPool[i].Clicked -= HandleStoryReplyClicked;
-        }
+        handPool?.Dispose();
+        chatPool?.Dispose();
+        storyReplyPool?.Dispose();
     }
 
     /// <summary>控制右侧全部聊天相关 UI 的显隐（未选中任何会话时彻底隐藏）</summary>
@@ -393,18 +397,7 @@ public class SessionHUDView : MonoBehaviour
         int currentBarrier,
         int currentTokens)
     {
-        if (handContainer == null || messageItemPrefab == null) return;
-
-        // 首次进入运行时清空编辑期预览占位节点，后续全程复用对象池
-        if (!hasClearedPreviewHand)
-        {
-            for (int i = handContainer.childCount - 1; i >= 0; i--)
-            {
-                Destroy(handContainer.GetChild(i).gameObject);
-            }
-            handItemPool.Clear();
-            hasClearedPreviewHand = true;
-        }
+        if (handPool == null || !handPool.IsValid) return;
 
         int writeIndex = 0;
         if (hand != null)
@@ -414,9 +407,7 @@ public class SessionHUDView : MonoBehaviour
                 MessageInstance instance = hand[i];
                 if (instance == null || instance.Data == null) continue;
 
-                MessageItemView item = GetOrCreatePooledHandItem(writeIndex);
-                item.gameObject.SetActive(true);
-                item.transform.SetSiblingIndex(writeIndex);
+                MessageItemView item = handPool.Acquire(writeIndex);
                 item.name = $"MsgItem_{i}_{instance.Data.id}";
 
                 DistanceFitState fit = instance.Data.EvaluateFit(currentDistance, maxDistance, currentBarrier);
@@ -427,62 +418,37 @@ public class SessionHUDView : MonoBehaviour
             }
         }
 
-        activeHandCount = writeIndex;
-        for (int i = activeHandCount; i < handItemPool.Count; i++)
-        {
-            if (handItemPool[i] != null)
-                handItemPool[i].gameObject.SetActive(false);
-        }
+        handPool.ReleaseRest(writeIndex);
     }
 
     /// <summary>同步手牌选中态高亮与发送主按钮可用状态</summary>
     public void SetSelectedHandIndex(int selectedIndex, bool canSendNow)
     {
-        for (int i = 0; i < activeHandCount && i < handItemPool.Count; i++)
+        int activeCount = handPool != null ? handPool.ActiveCount : 0;
+        if (handPool != null)
         {
-            if (handItemPool[i] != null)
-                handItemPool[i].SetSelected(i == selectedIndex);
+            for (int i = 0; i < activeCount && i < handPool.Items.Count; i++)
+            {
+                if (handPool.Items[i] != null)
+                    handPool.Items[i].SetSelected(i == selectedIndex);
+            }
         }
 
         if (sendButton != null)
-            sendButton.interactable = canSendNow && selectedIndex >= 0 && selectedIndex < activeHandCount;
-    }
-
-    private MessageItemView GetOrCreatePooledHandItem(int poolIndex)
-    {
-        while (handItemPool.Count <= poolIndex)
-        {
-            MessageItemView created = Instantiate(messageItemPrefab, handContainer);
-            created.Clicked += HandleMessageClicked;
-            created.HoverChanged += HandleMessageHoverChanged;
-            handItemPool.Add(created);
-        }
-
-        if (handItemPool[poolIndex] == null)
-        {
-            MessageItemView recreated = Instantiate(messageItemPrefab, handContainer);
-            recreated.Clicked += HandleMessageClicked;
-            recreated.HoverChanged += HandleMessageHoverChanged;
-            handItemPool[poolIndex] = recreated;
-        }
-
-        return handItemPool[poolIndex];
+            sendButton.interactable = canSendNow && selectedIndex >= 0 && selectedIndex < activeCount;
     }
 
     /// <summary>切换会话时一次性载入该会话的完整历史聊天记录（对象池复用）</summary>
     public void LoadChatHistory(IReadOnlyList<ChatLogEntry> entries)
     {
         ClearChat();
-        if (chatContentRoot == null || chatBubblePrefab == null || entries == null) return;
+        if (chatPool == null || !chatPool.IsValid || entries == null) return;
 
         for (int i = 0; i < entries.Count; i++)
         {
             ChatLogEntry entry = entries[i];
-            ChatBubbleView bubble = GetOrCreatePooledChatBubble(activeChatCount);
-            bubble.gameObject.SetActive(true);
-            bubble.transform.SetSiblingIndex(activeChatCount);
+            ChatBubbleView bubble = chatPool.Acquire(i);
             bubble.Bind(entry.Role, entry.SenderName, entry.Content);
-            activeChatCount++;
         }
 
         ScrollChatToBottom();
@@ -490,54 +456,15 @@ public class SessionHUDView : MonoBehaviour
 
     public void PushChatMessage(ChatSenderRole role, string senderName, string content)
     {
-        if (chatContentRoot == null || chatBubblePrefab == null) return;
-        EnsurePreviewChatCleared();
-
-        ChatBubbleView bubble = GetOrCreatePooledChatBubble(activeChatCount);
-        bubble.gameObject.SetActive(true);
-        bubble.transform.SetSiblingIndex(activeChatCount);
+        if (chatPool == null || !chatPool.IsValid) return;
+        ChatBubbleView bubble = chatPool.AcquireNext();
         bubble.Bind(role, senderName, content);
-        activeChatCount++;
-
         ScrollChatToBottom();
     }
 
     public void ClearChat()
     {
-        if (chatContentRoot == null) return;
-        EnsurePreviewChatCleared();
-
-        for (int i = 0; i < chatBubblePool.Count; i++)
-        {
-            if (chatBubblePool[i] != null)
-                chatBubblePool[i].gameObject.SetActive(false);
-        }
-        activeChatCount = 0;
-    }
-
-    private void EnsurePreviewChatCleared()
-    {
-        if (hasClearedPreviewChat || chatContentRoot == null) return;
-        for (int i = chatContentRoot.childCount - 1; i >= 0; i--)
-        {
-            Destroy(chatContentRoot.GetChild(i).gameObject);
-        }
-        chatBubblePool.Clear();
-        activeChatCount = 0;
-        hasClearedPreviewChat = true;
-    }
-
-    private ChatBubbleView GetOrCreatePooledChatBubble(int poolIndex)
-    {
-        while (chatBubblePool.Count <= poolIndex)
-        {
-            chatBubblePool.Add(Instantiate(chatBubblePrefab, chatContentRoot));
-        }
-        if (chatBubblePool[poolIndex] == null)
-        {
-            chatBubblePool[poolIndex] = Instantiate(chatBubblePrefab, chatContentRoot);
-        }
-        return chatBubblePool[poolIndex];
+        chatPool?.ReleaseAll();
     }
 
     private void ScrollChatToBottom()
@@ -550,7 +477,7 @@ public class SessionHUDView : MonoBehaviour
     /// <summary>刷新非对战轻互动模式（StoryChat）下的 1~3 条回复选项（对象池复用）</summary>
     public void RefreshStoryReplies(IReadOnlyList<StoryReplyOption> options, int selectedIndex)
     {
-        if (storyReplyContainer == null || storyReplyOptionPrefab == null) return;
+        if (storyReplyPool == null || !storyReplyPool.IsValid) return;
 
         int writeIndex = 0;
         if (options != null)
@@ -558,52 +485,32 @@ public class SessionHUDView : MonoBehaviour
             for (int i = 0; i < options.Count; i++)
             {
                 if (options[i] == null) continue;
-                StoryReplyOptionView view = GetOrCreatePooledStoryReply(writeIndex);
-                view.gameObject.SetActive(true);
-                view.transform.SetSiblingIndex(writeIndex);
+                StoryReplyOptionView view = storyReplyPool.Acquire(writeIndex);
                 view.Bind(i, options[i], i == selectedIndex);
                 writeIndex++;
             }
         }
 
-        activeStoryReplyCount = writeIndex;
-        for (int i = activeStoryReplyCount; i < storyReplyPool.Count; i++)
-        {
-            if (storyReplyPool[i] != null)
-                storyReplyPool[i].gameObject.SetActive(false);
-        }
+        storyReplyPool.ReleaseRest(writeIndex);
 
         if (sendButton != null)
-            sendButton.interactable = selectedIndex >= 0 && selectedIndex < activeStoryReplyCount;
+            sendButton.interactable = selectedIndex >= 0 && selectedIndex < writeIndex;
     }
 
     public void SetSelectedStoryReplyIndex(int selectedIndex)
     {
-        for (int i = 0; i < activeStoryReplyCount && i < storyReplyPool.Count; i++)
+        int activeCount = storyReplyPool != null ? storyReplyPool.ActiveCount : 0;
+        if (storyReplyPool != null)
         {
-            if (storyReplyPool[i] != null)
-                storyReplyPool[i].SetSelected(i == selectedIndex);
+            for (int i = 0; i < activeCount && i < storyReplyPool.Items.Count; i++)
+            {
+                if (storyReplyPool.Items[i] != null)
+                    storyReplyPool.Items[i].SetSelected(i == selectedIndex);
+            }
         }
 
         if (sendButton != null)
-            sendButton.interactable = selectedIndex >= 0 && selectedIndex < activeStoryReplyCount;
-    }
-
-    private StoryReplyOptionView GetOrCreatePooledStoryReply(int poolIndex)
-    {
-        while (storyReplyPool.Count <= poolIndex)
-        {
-            StoryReplyOptionView created = Instantiate(storyReplyOptionPrefab, storyReplyContainer);
-            created.Clicked += HandleStoryReplyClicked;
-            storyReplyPool.Add(created);
-        }
-        if (storyReplyPool[poolIndex] == null)
-        {
-            StoryReplyOptionView recreated = Instantiate(storyReplyOptionPrefab, storyReplyContainer);
-            recreated.Clicked += HandleStoryReplyClicked;
-            storyReplyPool[poolIndex] = recreated;
-        }
-        return storyReplyPool[poolIndex];
+            sendButton.interactable = selectedIndex >= 0 && selectedIndex < activeCount;
     }
 
     public void ShowEndOverlay(bool visible, string title, string detail, bool isVictory = true)

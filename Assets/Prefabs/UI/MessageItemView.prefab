@@ -1792,7 +1792,7 @@ MonoBehaviour:
     labelText: {fileID: 1249356126251756682}
   fitBadgeImage: {fileID: 1157882044531848025}
   fitBadgeText: {fileID: 1656778086503677467}
-  previewMessage: {fileID: 11400000, guid: 142e8421e51f4c4498180cca899ab9d1, type: 2}
+  previewMessage: {fileID: 0}
   overridePreviewState: 0
   previewStateOverride: 0
   previewCurrentDistance: 2
