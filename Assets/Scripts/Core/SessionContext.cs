@@ -1,0 +1,410 @@
+using System;
+using System.Collections.Generic;
+
+/// <summary>
+/// 单场对话会话的运行时数据与原子效果执行器：
+/// 只管理数值、四堆消息流转、原子积木执行与无副作用预览，不负责状态跳转决策。
+/// </summary>
+public sealed class SessionContext
+{
+    public struct EffectBatchDelta
+    {
+        public int BarrierDelta;
+        public int StabilityDelta;
+        public int DistanceBefore;
+        public int DistanceAfter;
+        public int MessagesDrawn;
+        public int InjectedCount;
+        public int ConsumedCount;
+        public bool TriggeredComplete;
+    }
+
+    private readonly List<MessageInstance> drawPile = new List<MessageInstance>();
+    private readonly List<MessageInstance> hand = new List<MessageInstance>();
+    private readonly List<MessageInstance> discardPile = new List<MessageInstance>();
+    private readonly List<MessageInstance> exhaustPile = new List<MessageInstance>();
+
+    private Random rng;
+    private int nextInstanceId = 1;
+
+    public SessionCaseSO CaseConfig { get; private set; }
+    public int CurrentBarrier { get; private set; }
+    public int MaxBarrier => CaseConfig != null ? CaseConfig.maxBarrier : 30;
+    public int CurrentStability { get; private set; }
+    public int MaxStability => CaseConfig != null ? CaseConfig.maxStability : 15;
+    public int CurrentDistance { get; private set; }
+    public int MaxDistance => CaseConfig != null ? CaseConfig.maxDistance : 4;
+    public int MinLockedDistance => CaseConfig != null ? CaseConfig.minLockedDistance : 1;
+    public bool ZeroDistanceUnlocked => CurrentBarrier <= 0;
+
+    public int CurrentTokens { get; private set; }
+    public int MaxTokens => CaseConfig != null ? CaseConfig.tokensPerTurn : 3;
+    public int CurrentContextTurn { get; private set; }
+    public int MaxContextTurns => CaseConfig != null ? CaseConfig.maxContextTurns : 0;
+    public int IntentCursor { get; private set; }
+
+    public SessionOutcome Outcome { get; internal set; } = SessionOutcome.Ongoing;
+    public SessionFailReason FailReason { get; internal set; } = SessionFailReason.None;
+    public PartnerTurnResult LastPartnerTurnResult { get; internal set; }
+
+    public IReadOnlyList<MessageInstance> DrawPile => drawPile;
+    public IReadOnlyList<MessageInstance> Hand => hand;
+    public IReadOnlyList<MessageInstance> DiscardPile => discardPile;
+    public IReadOnlyList<MessageInstance> ExhaustPile => exhaustPile;
+
+    public PartnerIntentSO CurrentIntent
+    {
+        get
+        {
+            if (CaseConfig == null || CaseConfig.intentLoop == null || CaseConfig.intentLoop.Count == 0)
+                return null;
+            return CaseConfig.intentLoop[IntentCursor % CaseConfig.intentLoop.Count];
+        }
+    }
+
+    public void Initialize(SessionCaseSO caseConfig, int? seed = null)
+    {
+        CaseConfig = caseConfig ?? throw new ArgumentNullException(nameof(caseConfig));
+        rng = seed.HasValue ? new Random(seed.Value) : new Random();
+        nextInstanceId = 1;
+
+        drawPile.Clear();
+        hand.Clear();
+        discardPile.Clear();
+        exhaustPile.Clear();
+
+        CurrentBarrier = Math.Max(0, caseConfig.maxBarrier);
+        CurrentStability = Math.Max(1, caseConfig.maxStability);
+        CurrentDistance = ClampDistance(caseConfig.initialDistance);
+        CurrentTokens = caseConfig.tokensPerTurn;
+        CurrentContextTurn = 0;
+        IntentCursor = 0;
+        Outcome = SessionOutcome.Ongoing;
+        FailReason = SessionFailReason.None;
+        LastPartnerTurnResult = null;
+
+        if (caseConfig.starterMessages != null)
+        {
+            for (int i = 0; i < caseConfig.starterMessages.Count; i++)
+            {
+                MessageDeckEntry entry = caseConfig.starterMessages[i];
+                if (entry.message == null || entry.count <= 0) continue;
+                for (int copy = 0; copy < entry.count; copy++)
+                {
+                    drawPile.Add(new MessageInstance(nextInstanceId++, entry.message, copy));
+                }
+            }
+        }
+
+        Shuffle(drawPile);
+    }
+
+    public int ClampDistance(int rawDistance)
+    {
+        int minAllowed = ZeroDistanceUnlocked ? 0 : MinLockedDistance;
+        return Math.Max(minAllowed, Math.Min(MaxDistance, rawDistance));
+    }
+
+    public bool HasExceededContextLimitBeforeNextTurn()
+    {
+        return MaxContextTurns > 0 && CurrentContextTurn >= MaxContextTurns;
+    }
+
+    public void IncrementContextTurn() => CurrentContextTurn++;
+
+    public void RefreshTokens() => CurrentTokens = MaxTokens;
+
+    public void SpendTokens(int cost) => CurrentTokens = Math.Max(0, CurrentTokens - Math.Max(0, cost));
+
+    public void AdvanceIntentCursor()
+    {
+        if (CaseConfig == null || CaseConfig.intentLoop == null || CaseConfig.intentLoop.Count == 0) return;
+        IntentCursor = (IntentCursor + 1) % CaseConfig.intentLoop.Count;
+    }
+
+    public MessageInstance RemoveFromHand(int handIndex)
+    {
+        if (handIndex < 0 || handIndex >= hand.Count) return null;
+        MessageInstance item = hand[handIndex];
+        hand.RemoveAt(handIndex);
+        return item;
+    }
+
+    public void MoveToDiscard(MessageInstance item)
+    {
+        if (item != null) discardPile.Add(item);
+    }
+
+    public void MoveToExhaust(MessageInstance item)
+    {
+        if (item != null) exhaustPile.Add(item);
+    }
+
+    public void DiscardAllHand()
+    {
+        for (int i = 0; i < hand.Count; i++)
+        {
+            discardPile.Add(hand[i]);
+        }
+        hand.Clear();
+    }
+
+    public int DrawMessages(int count)
+    {
+        int drawn = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (drawPile.Count == 0)
+            {
+                if (discardPile.Count == 0) break;
+                drawPile.AddRange(discardPile);
+                discardPile.Clear();
+                Shuffle(drawPile);
+            }
+
+            int lastIdx = drawPile.Count - 1;
+            MessageInstance next = drawPile[lastIdx];
+            drawPile.RemoveAt(lastIdx);
+            hand.Add(next);
+            drawn++;
+        }
+        return drawn;
+    }
+
+    /// <summary>心防归零后，将所有已满足条件且标记自动检索的核心草稿从抽/弃牌堆检索上手</summary>
+    public int TryRetrieveReadyCoreDrafts()
+    {
+        if (!ZeroDistanceUnlocked) return 0;
+
+        int retrieved = 0;
+        retrieved += RetrieveFromPile(drawPile);
+        retrieved += RetrieveFromPile(discardPile);
+        return retrieved;
+    }
+
+    private int RetrieveFromPile(List<MessageInstance> pile)
+    {
+        int count = 0;
+        for (int i = pile.Count - 1; i >= 0; i--)
+        {
+            MessageInstance item = pile[i];
+            if (item?.Data != null
+                && item.Data.autoRetrieveWhenReady
+                && item.Data.playableZone.Matches(CurrentDistance, MaxDistance))
+            {
+                pile.RemoveAt(i);
+                hand.Add(item);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// 按规则执行一组原子效果：先结算心防与消耗转化，再结算距离位移，
+    /// 确保在距离 1 击碎最后一点心防时能够顺滑一步踏入距离 0。
+    /// </summary>
+    public EffectBatchDelta ExecuteEffects(IReadOnlyList<SessionEffect> effects)
+    {
+        EffectBatchDelta delta = new EffectBatchDelta
+        {
+            DistanceBefore = CurrentDistance,
+            DistanceAfter = CurrentDistance
+        };
+
+        if (effects == null || effects.Count == 0) return delta;
+
+        int barrierBefore = CurrentBarrier;
+        int stabilityBefore = CurrentStability;
+        int pendingDistanceDelta = 0;
+        bool pendingPushToMax = false;
+        int pendingDraws = 0;
+
+        for (int i = 0; i < effects.Count; i++)
+        {
+            SessionEffect eff = effects[i];
+            if (eff == null) continue;
+
+            switch (eff.type)
+            {
+                case SessionEffectType.ModifyBarrier:
+                    CurrentBarrier = Math.Max(0, Math.Min(MaxBarrier, CurrentBarrier + eff.amount));
+                    break;
+
+                case SessionEffectType.ModifyStability:
+                    CurrentStability = Math.Max(0, Math.Min(MaxStability, CurrentStability + eff.amount));
+                    break;
+
+                case SessionEffectType.ModifyDistance:
+                    pendingDistanceDelta += eff.amount;
+                    break;
+
+                case SessionEffectType.SetDistanceToMax:
+                    pendingPushToMax = true;
+                    break;
+
+                case SessionEffectType.DrawMessages:
+                    pendingDraws += Math.Max(0, eff.amount);
+                    break;
+
+                case SessionEffectType.InjectMessageToDiscard:
+                    MessageSO extra = CaseConfig != null ? CaseConfig.FindExtraMessage(eff.targetMessageId) : null;
+                    if (extra != null)
+                    {
+                        int injectCount = Math.Max(1, eff.amount);
+                        for (int n = 0; n < injectCount; n++)
+                        {
+                            discardPile.Add(new MessageInstance(nextInstanceId++, extra, delta.InjectedCount));
+                            delta.InjectedCount++;
+                        }
+                    }
+                    break;
+
+                case SessionEffectType.ConsumeHandByCategory:
+                    int consumed = ConsumeHandCategory(eff.targetCategory);
+                    delta.ConsumedCount += consumed;
+                    if (consumed > 0)
+                    {
+                        CurrentBarrier = Math.Max(0, Math.Min(MaxBarrier, CurrentBarrier + consumed * eff.amount));
+                        pendingDistanceDelta += consumed * eff.secondaryAmount;
+                    }
+                    else if (eff.fallbackAmount != 0)
+                    {
+                        CurrentBarrier = Math.Max(0, Math.Min(MaxBarrier, CurrentBarrier + eff.fallbackAmount));
+                    }
+                    break;
+
+                case SessionEffectType.TriggerSessionComplete:
+                    delta.TriggeredComplete = true;
+                    break;
+            }
+        }
+
+        // 心防更新后再结算距离（破防瞬间即可一步进入 0 格）
+        if (pendingPushToMax)
+        {
+            CurrentDistance = ClampDistance(MaxDistance);
+        }
+        else if (pendingDistanceDelta != 0)
+        {
+            CurrentDistance = ClampDistance(CurrentDistance + pendingDistanceDelta);
+        }
+
+        if (pendingDraws > 0)
+        {
+            delta.MessagesDrawn = DrawMessages(pendingDraws);
+        }
+
+        delta.BarrierDelta = CurrentBarrier - barrierBefore;
+        delta.StabilityDelta = CurrentStability - stabilityBefore;
+        delta.DistanceAfter = CurrentDistance;
+        return delta;
+    }
+
+    /// <summary>无副作用预览某张手牌的契合度与预计落点</summary>
+    public MessagePreview PreviewMessage(int handIndex)
+    {
+        if (handIndex < 0 || handIndex >= hand.Count || hand[handIndex]?.Data == null)
+            return null;
+
+        MessageSO data = hand[handIndex].Data;
+        DistanceFitState fit = data.EvaluateFit(CurrentDistance, MaxDistance, CurrentBarrier);
+        bool canAfford = CurrentTokens >= data.tokenCost;
+        bool canSend = fit != DistanceFitState.Locked && canAfford;
+
+        int simBarrier = CurrentBarrier;
+        int distDelta = 0;
+        bool pushToMax = false;
+
+        List<SessionEffect> effects = data.GetEffectsFor(fit);
+        if (effects != null)
+        {
+            for (int i = 0; i < effects.Count; i++)
+            {
+                SessionEffect eff = effects[i];
+                if (eff == null) continue;
+
+                switch (eff.type)
+                {
+                    case SessionEffectType.ModifyBarrier:
+                        simBarrier = Math.Max(0, Math.Min(MaxBarrier, simBarrier + eff.amount));
+                        break;
+                    case SessionEffectType.ModifyDistance:
+                        distDelta += eff.amount;
+                        break;
+                    case SessionEffectType.SetDistanceToMax:
+                        pushToMax = true;
+                        break;
+                    case SessionEffectType.ConsumeHandByCategory:
+                        int matchCount = CountOtherHandCategory(handIndex, eff.targetCategory);
+                        if (matchCount > 0)
+                        {
+                            simBarrier = Math.Max(0, Math.Min(MaxBarrier, simBarrier + matchCount * eff.amount));
+                            distDelta += matchCount * eff.secondaryAmount;
+                        }
+                        else if (eff.fallbackAmount != 0)
+                        {
+                            simBarrier = Math.Max(0, Math.Min(MaxBarrier, simBarrier + eff.fallbackAmount));
+                        }
+                        break;
+                }
+            }
+        }
+
+        int minAllowed = simBarrier <= 0 ? 0 : MinLockedDistance;
+        int predictedDist = pushToMax
+            ? MaxDistance
+            : Math.Max(minAllowed, Math.Min(MaxDistance, CurrentDistance + distDelta));
+
+        PartnerIntentSO intent = CurrentIntent;
+        bool isDanger = intent != null && intent.IsDanger(predictedDist, MaxDistance);
+
+        return new MessagePreview
+        {
+            CanSend = canSend,
+            CanAfford = canAfford,
+            FitState = fit,
+            PredictedDistance = predictedDist,
+            PredictedBarrierDelta = simBarrier - CurrentBarrier,
+            PredictedDistanceIsDanger = isDanger
+        };
+    }
+
+    private int ConsumeHandCategory(MessageCategory category)
+    {
+        int count = 0;
+        for (int i = hand.Count - 1; i >= 0; i--)
+        {
+            if (hand[i]?.Data != null && hand[i].Data.category == category)
+            {
+                exhaustPile.Add(hand[i]);
+                hand.RemoveAt(i);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private int CountOtherHandCategory(int excludeHandIndex, MessageCategory category)
+    {
+        int count = 0;
+        for (int i = 0; i < hand.Count; i++)
+        {
+            if (i == excludeHandIndex) continue;
+            if (hand[i]?.Data != null && hand[i].Data.category == category)
+                count++;
+        }
+        return count;
+    }
+
+    private void Shuffle(List<MessageInstance> list)
+    {
+        for (int i = list.Count - 1; i > 0; i--)
+        {
+            int j = rng.Next(i + 1);
+            MessageInstance tmp = list[i];
+            list[i] = list[j];
+            list[j] = tmp;
+        }
+    }
+}

@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8dbc3ebf99ea72f4c954d6c394ecca82, type: 3}
+  m_Name: Case_TestSandbox
+  m_EditorClassIdentifier: 
+  caseId: case_test_sandbox
+  caseTitle: "\u8C03\u8BD5\u6C99\u76D2 \xB7 Agent \u5BF9\u9F50\u9A8C\u8BC1"
+  isTrainingStage: 1
+  briefingText: "\u6D4B\u8BD5\u76EE\u6807\uFF1A\u628A\u5BF9\u65B9\u5FC3\u9632\u964D\u5230
+    0 \u5E76\u8D70\u8FDB\u8DDD\u79BB 0\uFF0C\u81EA\u52A8\u68C0\u7D22\u5E76\u53D1\u9001
+    0 Token \u6838\u5FC3\u8349\u7A3F\u3002"
+  maxDistance: 4
+  minLockedDistance: 1
+  initialDistance: 3
+  maxBarrier: 12
+  maxStability: 15
+  tokensPerTurn: 3
+  handDrawCount: 4
+  maxContextTurns: 8
+  starterMessages:
+  - message: {fileID: 11400000, guid: 142e8421e51f4c4498180cca899ab9d1, type: 2}
+    count: 3
+  - message: {fileID: 11400000, guid: ebe50459d84c1ed48972fbc7ba2eab80, type: 2}
+    count: 2
+  - message: {fileID: 11400000, guid: d6f93575ce1b726499816cb523d3683e, type: 2}
+    count: 2
+  - message: {fileID: 11400000, guid: 0d80497c2ec5062438ca012693b77c24, type: 2}
+    count: 1
+  extraMessagePool: []
+  intentLoop:
+  - {fileID: 11400000, guid: ba6adc37d6c710349b4188033e06efb8, type: 2}
+  - {fileID: 11400000, guid: 4748a7de68f220041aaadf4793f53a43, type: 2}

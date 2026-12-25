@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2105b14d30d61314191fb2cfaa2900fe, type: 3}
+  m_Name: Msg_TestRetreat
+  m_EditorClassIdentifier: 
+  id: test_retreat
+  displayName: "\u7559\u767D\u9000\u8BA9\uFF08\u6D4B\u8BD5\uFF09"
+  category: 1
+  tokenCost: 1
+  effectSummary: "\u5168\u8DDD\u79BB\uFF1A\u8DDD\u79BB +1\uFF0C\u62BD 1 \u6761\u5019\u9009\u6D88\u606F"
+  playableZone:
+    kind: 1
+    valueA: 0
+    valueB: 0
+  sweetSpotZone:
+    kind: 0
+    valueA: 0
+    valueB: 0
+  backlashZone:
+    kind: 0
+    valueA: 0
+    valueB: 0
+  sweetSpotEffects: []
+  normalEffects:
+  - type: 2
+    amount: 1
+    targetMessageId: 
+    targetCategory: 5
+    secondaryAmount: 0
+    fallbackAmount: 0
+  - type: 4
+    amount: 1
+    targetMessageId: 
+    targetCategory: 5
+    secondaryAmount: 0
+    fallbackAmount: 0
+  backlashEffects: []
+  requiresZeroBarrier: 0
+  exhaustOnSend: 0
+  autoRetrieveWhenReady: 0
+  icon: {fileID: 0}
+  agentLines:
+  - "\u4E0D\u7740\u6025\uFF0C\u4F60\u5148\u5FD9\u3002"
+  - "\u5148\u7F13\u4E00\u7F13\uFF0C\u7B49\u4F60\u65B9\u4FBF\u518D\u56DE\u3002"
+  partnerSweetReply: 
+  partnerNormalReply: "\u597D\uFF0C\u8C22\u8C22\u7406\u89E3\u3002"
+  partnerBacklashReply: 
