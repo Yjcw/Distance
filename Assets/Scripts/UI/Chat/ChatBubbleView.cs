@@ -22,6 +22,7 @@ public class ChatBubbleView : MonoBehaviour
     [SerializeField] private Sprite agentAvatarSprite;
 
     [Header("层级与文本引用")]
+    [SerializeField] private CanvasGroup canvasGroup;
     [SerializeField] private HorizontalLayoutGroup rowLayout;
     [SerializeField] private GameObject leftAvatarRoot;
     [SerializeField] private Image leftAvatarImage;
@@ -29,27 +30,137 @@ public class ChatBubbleView : MonoBehaviour
     [SerializeField] private Image rightAvatarImage;
     [SerializeField] private VerticalLayoutGroup messageColumnLayout;
     [SerializeField] private Text senderText;
+    [SerializeField] private RectTransform bubbleRect;
     [SerializeField] private Image bubbleBackground;
     [SerializeField] private VerticalLayoutGroup bubbleInnerPadding;
     [SerializeField] private Text bodyText;
     [SerializeField] private LayoutElement bodyLayoutElement;
+    [SerializeField] private Text deliveryStatusText;
+
+    [Header("内嵌外链预览卡片（可选：检测 [[link:id]] 自动显示）")]
+    [SerializeField] private GameObject linkCardRoot;
+    [SerializeField] private Button linkCardButton;
+    [SerializeField] private Image linkCardBg;
+    [SerializeField] private Text linkSourceText;
+    [SerializeField] private Text linkTitleText;
+    [SerializeField] private Text linkSnippetText;
+    [SerializeField] private Text linkActionText;
 
     [Header("排版参数")]
     [SerializeField] private float maxBubbleTextWidth = 620f;
 
-    private static readonly Color PartnerTextColor = new Color(0.137f, 0.169f, 0.227f, 1f);
-    private static readonly Color AgentTextColor = new Color(0.110f, 0.165f, 0.259f, 1f);
-    private static readonly Color SystemTextColor = new Color(0.369f, 0.412f, 0.486f, 1f);
-    private static readonly Color PartnerSenderColor = new Color(0.455f, 0.494f, 0.565f, 1f);
-    private static readonly Color AgentSenderColor = new Color(0.231f, 0.510f, 0.965f, 1f);
+    private string boundLinkId;
+    private float popInTimer = -1f;
+    private const float PopInDuration = 0.20f;
 
-    public void Bind(ChatSenderRole role, string senderName, string content)
+    private static readonly Color PartnerTextColor = new Color(0.086f, 0.118f, 0.169f, 1f);
+    private static readonly Color AgentTextColor = new Color(0.071f, 0.110f, 0.180f, 1f);
+    private static readonly Color SystemTextColor = new Color(0.420f, 0.467f, 0.549f, 1f);
+    private static readonly Color SystemDividerTextColor = new Color(0.545f, 0.592f, 0.667f, 1f);
+    private static readonly Color PartnerSenderColor = new Color(0.420f, 0.463f, 0.537f, 1f);
+    private static readonly Color AgentSenderColor = new Color(0.231f, 0.510f, 0.965f, 1f);
+    private static readonly Color LinkCardPartnerBg = new Color(0.953f, 0.969f, 0.996f, 1f);
+    private static readonly Color LinkCardAgentBg = new Color(1f, 1f, 1f, 0.92f);
+    private static readonly Color DeliveryMutedColor = new Color(0.569f, 0.616f, 0.686f, 1f);
+    private static readonly Color DeliveryReadColor = new Color(0.306f, 0.557f, 0.878f, 1f);
+
+    private void Awake()
     {
-        Font font = UIFontHelper.ResolveDefaultFont();
+        if (linkCardButton != null)
+            linkCardButton.onClick.AddListener(HandleLinkCardClicked);
+    }
+
+    private void OnDisable()
+    {
+        boundLinkId = null;
+        popInTimer = -1f;
+        ResetPopVisual();
+    }
+
+    private void Update()
+    {
+        if (!Application.isPlaying || popInTimer < 0f) return;
+        popInTimer += Time.unscaledDeltaTime;
+        float t = Mathf.Clamp01(popInTimer / PopInDuration);
+        float ease = 1f - Mathf.Pow(1f - t, 3f);
+
+        if (canvasGroup != null) canvasGroup.alpha = ease;
+        if (bubbleRect != null)
+        {
+            float s = Mathf.Lerp(0.95f, 1f, ease);
+            bubbleRect.localScale = new Vector3(s, s, 1f);
+        }
+
+        if (t >= 1f)
+        {
+            popInTimer = -1f;
+            ResetPopVisual();
+        }
+    }
+
+    public void PlayPopIn()
+    {
+        if (!Application.isPlaying) return;
+        popInTimer = 0f;
+        if (canvasGroup != null) canvasGroup.alpha = 0f;
+        if (bubbleRect != null) bubbleRect.localScale = new Vector3(0.95f, 0.95f, 1f);
+    }
+
+    private void ResetPopVisual()
+    {
+        if (canvasGroup != null) canvasGroup.alpha = 1f;
+        if (bubbleRect != null) bubbleRect.localScale = Vector3.one;
+    }
+
+    public void SetDeliveryState(ChatDeliveryState state)
+    {
+        if (deliveryStatusText == null) return;
+        bool show = state != ChatDeliveryState.None;
+        deliveryStatusText.gameObject.SetActive(show);
+        if (!show) return;
+
+        deliveryStatusText.font = UIFontHelper.ResolveDefaultFont();
+        switch (state)
+        {
+            case ChatDeliveryState.Sending:
+                deliveryStatusText.text = "发送中…";
+                deliveryStatusText.color = DeliveryMutedColor;
+                break;
+            case ChatDeliveryState.Delivered:
+                deliveryStatusText.text = "已送达";
+                deliveryStatusText.color = DeliveryMutedColor;
+                break;
+            case ChatDeliveryState.Read:
+                deliveryStatusText.text = "✓ 已读";
+                deliveryStatusText.color = DeliveryReadColor;
+                break;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (linkCardButton != null)
+            linkCardButton.onClick.RemoveListener(HandleLinkCardClicked);
+    }
+
+    private void HandleLinkCardClicked()
+    {
+        if (!string.IsNullOrEmpty(boundLinkId))
+            GameEventBus.Publish(new ExternalLinkClickedEvent(boundLinkId));
+    }
+
+    public void Bind(ChatSenderRole role, string senderName, string content, ChatDeliveryState deliveryState = ChatDeliveryState.None)
+    {
+        popInTimer = -1f;
+        ResetPopVisual();
+
+        Font uiFont = UIFontHelper.ResolveDefaultFont();
+        Font narrativeFont = UIFontHelper.ResolveNarrativeFont();
 
         bool isPartner = role == ChatSenderRole.Partner;
         bool isAgent = role == ChatSenderRole.Agent;
         bool isSystem = role == ChatSenderRole.System;
+        bool isTimestamp = isSystem && senderName == ChatLogEntry.TimestampSenderTag;
 
         if (leftAvatarRoot != null)
         {
@@ -80,7 +191,7 @@ public class ChatBubbleView : MonoBehaviour
             else
             {
                 rowLayout.childAlignment = TextAnchor.UpperCenter;
-                rowLayout.padding = new RectOffset(80, 80, 6, 6);
+                rowLayout.padding = new RectOffset(80, 80, 3, 3);
             }
         }
 
@@ -97,12 +208,21 @@ public class ChatBubbleView : MonoBehaviour
             senderText.gameObject.SetActive(showSender);
             if (showSender)
             {
-                senderText.font = font;
+                senderText.font = uiFont;
                 senderText.text = senderName;
                 senderText.alignment = isAgent ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
                 senderText.color = isAgent ? AgentSenderColor : PartnerSenderColor;
             }
         }
+
+        string rawContent = ChatMarkupHelper.StripHesitationTag(content ?? string.Empty);
+        bool isTurnDivider = isSystem && (isTimestamp || rawContent.StartsWith("——"));
+
+        string cleanText = rawContent;
+        boundLinkId = null;
+        ExternalLinkEntry linkEntry = null;
+        bool hasLink = !isSystem && ExternalLinkRegistry.TryExtractLink(rawContent, out cleanText, out boundLinkId, out linkEntry) && linkEntry != null;
+        if (!hasLink) boundLinkId = null;
 
         if (bubbleBackground != null)
         {
@@ -112,7 +232,9 @@ public class ChatBubbleView : MonoBehaviour
                 bubbleBackground.sprite = chosen;
                 bubbleBackground.type = Image.Type.Sliced;
             }
-            bubbleBackground.color = Color.white;
+            bubbleBackground.color = isTurnDivider
+                ? new Color(1f, 1f, 1f, 0f)
+                : Color.white;
         }
 
         if (bubbleInnerPadding != null)
@@ -122,27 +244,79 @@ public class ChatBubbleView : MonoBehaviour
             else if (isAgent)
                 bubbleInnerPadding.padding = new RectOffset(18, 24, 12, 14);
             else
-                bubbleInnerPadding.padding = new RectOffset(18, 18, 7, 7);
+                bubbleInnerPadding.padding = isTurnDivider
+                    ? new RectOffset(12, 12, 2, 2)
+                    : new RectOffset(14, 14, 4, 5);
         }
 
-        string displayContent = content ?? string.Empty;
-        if (isSystem && !string.IsNullOrEmpty(senderName))
-            displayContent = $"[{senderName}] {displayContent}";
+        string displayContent = cleanText;
+        if (isSystem && !isTimestamp && !string.IsNullOrEmpty(senderName))
+            displayContent = $"{senderName} · {displayContent}";
 
         if (bodyText != null)
         {
-            bodyText.font = font;
-            bodyText.fontSize = isSystem ? 13 : 15;
-            bodyText.alignment = isSystem ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
-            bodyText.color = isPartner ? PartnerTextColor : (isAgent ? AgentTextColor : SystemTextColor);
-            bodyText.text = displayContent;
-
-            // Clamp bubble width neatly so short replies stay compact and long replies wrap cleanly
-            if (bodyLayoutElement != null)
+            bool showBody = !string.IsNullOrEmpty(displayContent);
+            bodyText.gameObject.SetActive(showBody);
+            if (showBody)
             {
-                float cap = isSystem ? 760f : maxBubbleTextWidth;
-                float naturalWidth = bodyText.preferredWidth;
-                bodyLayoutElement.preferredWidth = naturalWidth > cap ? cap : -1f;
+                bodyText.font = isSystem ? uiFont : narrativeFont;
+                bodyText.fontSize = isTimestamp ? 11 : (isSystem ? 12 : 17);
+                bodyText.lineSpacing = isSystem ? 1.1f : 1.16f;
+                bodyText.alignment = isSystem ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+                bodyText.color = isPartner
+                    ? PartnerTextColor
+                    : (isAgent ? AgentTextColor : (isTurnDivider ? SystemDividerTextColor : SystemTextColor));
+                bodyText.text = displayContent;
+
+                // Clamp bubble width neatly so short replies stay compact and long replies wrap cleanly
+                if (bodyLayoutElement != null)
+                {
+                    float cap = isSystem ? 760f : maxBubbleTextWidth;
+                    float naturalWidth = bodyText.preferredWidth;
+                    bodyLayoutElement.preferredWidth = naturalWidth > cap ? cap : -1f;
+                }
+            }
+        }
+
+        SetDeliveryState(isAgent ? deliveryState : ChatDeliveryState.None);
+
+        if (linkCardRoot != null)
+        {
+            linkCardRoot.SetActive(hasLink);
+            if (hasLink)
+            {
+                if (linkCardBg != null)
+                    linkCardBg.color = isAgent ? LinkCardAgentBg : LinkCardPartnerBg;
+
+                if (linkSourceText != null)
+                {
+                    linkSourceText.font = uiFont;
+                    string plat = string.IsNullOrEmpty(linkEntry.platformName) ? "外链分享" : linkEntry.platformName;
+                    linkSourceText.text = string.IsNullOrEmpty(linkEntry.urlDisplay) ? plat : $"{plat}  ·  {linkEntry.urlDisplay}";
+                }
+
+                if (linkTitleText != null)
+                {
+                    linkTitleText.font = uiFont;
+                    linkTitleText.text = string.IsNullOrEmpty(linkEntry.cardTitle) ? linkEntry.postTitle : linkEntry.cardTitle;
+                }
+
+                if (linkSnippetText != null)
+                {
+                    bool hasSnip = !string.IsNullOrWhiteSpace(linkEntry.cardSnippet);
+                    linkSnippetText.gameObject.SetActive(hasSnip);
+                    if (hasSnip)
+                    {
+                        linkSnippetText.font = uiFont;
+                        linkSnippetText.text = linkEntry.cardSnippet;
+                    }
+                }
+
+                if (linkActionText != null)
+                {
+                    linkActionText.font = uiFont;
+                    linkActionText.text = "点击查看帖子 →";
+                }
             }
         }
     }

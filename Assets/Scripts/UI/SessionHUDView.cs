@@ -41,6 +41,14 @@ public class SessionHUDView : MonoBehaviour
     [SerializeField] private ScrollRect chatScrollRect;
     [SerializeField] private RectTransform chatFeedRect;
     [SerializeField] private Transform chatContentRoot;
+    [SerializeField] private TypingIndicatorView typingIndicatorPrefab;
+    [SerializeField] private Button newMessagePillButton;
+    [SerializeField] private Text newMessagePillText;
+
+    private TypingIndicatorView typingIndicatorInstance;
+    private ChatBubbleView lastAgentBubble;
+    private bool isSmoothScrollingToBottom;
+    private int unseenMessageCountWhileScrolledUp;
 
     [Header("区域 4：心理距离轨道 DistanceTrackPanel")]
     [SerializeField] private DistanceTrackView distanceTrackView;
@@ -64,6 +72,7 @@ public class SessionHUDView : MonoBehaviour
     [SerializeField] private Button exhaustPileButton;
     [SerializeField] private Text exhaustPileButtonText;
     [SerializeField] private PileViewerPopup pileViewerPopup;
+    [SerializeField] private ExternalLinkPopup externalLinkPopup;
     [SerializeField] private GameObject endOverlayRoot;
     [SerializeField] private Image endBadgeBg;
     [SerializeField] private Text endBadgeText;
@@ -80,6 +89,12 @@ public class SessionHUDView : MonoBehaviour
     private float targetBarrierFill = 1f;
     private float targetStabilityFill = 1f;
     private bool hasInitializedBars;
+    private bool isPartnerTypingHeader;
+    private string cachedHeaderStatusText = string.Empty;
+    private Color cachedHeaderStatusColor = new Color(0.369f, 0.412f, 0.486f, 1f);
+    private bool hasCachedHeaderColor;
+
+    private static readonly Color TypingStatusBlue = new Color(0.231f, 0.510f, 0.965f, 1f);
 
     public event Action<string> ConversationSelected;
     public event Action<int> MessageClicked;
@@ -92,6 +107,12 @@ public class SessionHUDView : MonoBehaviour
     public event Action<MessagePileKind> PileViewRequested;
 
     public bool IsPilePopupVisible => pileViewerPopup != null && pileViewerPopup.IsVisible;
+    public bool IsExternalLinkPopupVisible => externalLinkPopup != null && externalLinkPopup.IsVisible;
+
+    public void HideExternalLinkPopup()
+    {
+        if (externalLinkPopup != null) externalLinkPopup.Hide();
+    }
 
     private void Awake()
     {
@@ -135,6 +156,11 @@ public class SessionHUDView : MonoBehaviour
             discardPileButton.onClick.AddListener(() => PileViewRequested?.Invoke(MessagePileKind.Discard));
         if (exhaustPileButton != null)
             exhaustPileButton.onClick.AddListener(() => PileViewRequested?.Invoke(MessagePileKind.Exhaust));
+        if (newMessagePillButton != null)
+        {
+            newMessagePillButton.onClick.AddListener(JumpToLatestMessages);
+            newMessagePillButton.gameObject.SetActive(false);
+        }
 
         SetSelectedHandIndex(-1, false);
         ShowEndOverlay(false, "", "", true);
@@ -238,23 +264,42 @@ public class SessionHUDView : MonoBehaviour
 
         if (phaseStatusText != null)
         {
+            if (!hasCachedHeaderColor)
+            {
+                cachedHeaderStatusColor = phaseStatusText.color;
+                hasCachedHeaderColor = true;
+            }
+
+            string normalStatus;
             if (mode == ConversationMode.ReadOnly)
             {
-                phaseStatusText.text = "○ 只读归档";
+                normalStatus = "○ 只读归档";
             }
             else if (mode == ConversationMode.StoryChat)
             {
-                phaseStatusText.text = "● 在线 · 轻互动对话";
+                normalStatus = "● 在线 · 轻互动对话";
             }
             else
             {
                 switch (battlePhase)
                 {
-                    case SessionPhase.AgentTurn: phaseStatusText.text = "● Agent 操作中"; break;
-                    case SessionPhase.PartnerTurn: phaseStatusText.text = "● 对方正在输入…"; break;
-                    case SessionPhase.Ended: phaseStatusText.text = "● 会话已结束"; break;
-                    default: phaseStatusText.text = "○ 待开始"; break;
+                    case SessionPhase.AgentTurn: normalStatus = "● Agent 操作中"; break;
+                    case SessionPhase.PartnerTurn: normalStatus = "● 对方正在输入…"; break;
+                    case SessionPhase.Ended: normalStatus = "● 会话已结束"; break;
+                    default: normalStatus = "○ 待开始"; break;
                 }
+            }
+
+            cachedHeaderStatusText = normalStatus;
+            if (isPartnerTypingHeader)
+            {
+                phaseStatusText.text = "● 对方正在输入…";
+                phaseStatusText.color = TypingStatusBlue;
+            }
+            else
+            {
+                phaseStatusText.text = normalStatus;
+                phaseStatusText.color = cachedHeaderStatusColor;
             }
         }
 
@@ -290,6 +335,25 @@ public class SessionHUDView : MonoBehaviour
             stabilityBarFillImage.color = cur > 0.5f
                 ? Color.Lerp(warn, healthy, (cur - 0.5f) * 2f)
                 : Color.Lerp(critical, warn, cur * 2f);
+        }
+
+        // Smooth scroll-to-bottom & auto-dismiss unread pill when user reaches bottom
+        if (chatScrollRect != null)
+        {
+            if (isSmoothScrollingToBottom)
+            {
+                float next = Mathf.Lerp(chatScrollRect.verticalNormalizedPosition, 0f, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+                chatScrollRect.verticalNormalizedPosition = next;
+                if (next <= 0.004f)
+                {
+                    chatScrollRect.verticalNormalizedPosition = 0f;
+                    isSmoothScrollingToBottom = false;
+                }
+            }
+            else if (unseenMessageCountWhileScrolledUp > 0 && !IsUserScrolledUp())
+            {
+                HideNewMessagePill();
+            }
         }
     }
 
@@ -448,30 +512,166 @@ public class SessionHUDView : MonoBehaviour
         {
             ChatLogEntry entry = entries[i];
             ChatBubbleView bubble = chatPool.Acquire(i);
-            bubble.Bind(entry.Role, entry.SenderName, entry.Content);
+            bubble.Bind(entry.Role, entry.SenderName, entry.Content, entry.DeliveryState);
+            if (entry.Role == ChatSenderRole.Agent)
+                lastAgentBubble = bubble;
         }
 
-        ScrollChatToBottom();
+        ScrollChatToBottomImmediate();
     }
 
-    public void PushChatMessage(ChatSenderRole role, string senderName, string content)
+    public void PushChatMessage(
+        ChatSenderRole role,
+        string senderName,
+        string content,
+        ChatDeliveryState deliveryState = ChatDeliveryState.None,
+        bool playPopIn = true)
     {
         if (chatPool == null || !chatPool.IsValid) return;
+
+        bool wasScrolledUp = IsUserScrolledUp();
         ChatBubbleView bubble = chatPool.AcquireNext();
-        bubble.Bind(role, senderName, content);
-        ScrollChatToBottom();
+        bubble.Bind(role, senderName, content, deliveryState);
+        if (playPopIn) bubble.PlayPopIn();
+
+        if (role == ChatSenderRole.Agent)
+            lastAgentBubble = bubble;
+
+        if (typingIndicatorInstance != null && typingIndicatorInstance.IsShowing)
+            typingIndicatorInstance.transform.SetAsLastSibling();
+
+        if (wasScrolledUp && role == ChatSenderRole.Partner)
+        {
+            unseenMessageCountWhileScrolledUp++;
+            ShowNewMessagePill(unseenMessageCountWhileScrolledUp);
+        }
+        else
+        {
+            HideNewMessagePill();
+            RequestSmoothScrollToBottom();
+        }
+    }
+
+    public void UpdateLastAgentDeliveryState(ChatDeliveryState state)
+    {
+        if (lastAgentBubble != null && lastAgentBubble.gameObject.activeInHierarchy)
+            lastAgentBubble.SetDeliveryState(state);
+    }
+
+    public void MarkAllVisibleAgentBubblesRead()
+    {
+        if (chatPool == null) return;
+        for (int i = 0; i < chatPool.ActiveCount && i < chatPool.Items.Count; i++)
+        {
+            // Safe no-op on non-Agent bubbles because deliveryStatusText is hidden unless Agent
+            if (chatPool.Items[i] != null && chatPool.Items[i] == lastAgentBubble)
+                chatPool.Items[i].SetDeliveryState(ChatDeliveryState.Read);
+        }
+    }
+
+    /// <summary>控制顶栏与聊天流底部的“对方正在输入…”状态，并在输入期间平滑锁定发送/跳过按钮</summary>
+    public void SetPartnerTyping(bool isTyping, string senderName = null, Sprite contactAvatar = null)
+    {
+        isPartnerTypingHeader = isTyping;
+
+        if (phaseStatusText != null)
+        {
+            if (!hasCachedHeaderColor)
+            {
+                cachedHeaderStatusColor = phaseStatusText.color;
+                hasCachedHeaderColor = true;
+            }
+
+            if (isTyping)
+            {
+                phaseStatusText.text = "● 对方正在输入…";
+                phaseStatusText.color = TypingStatusBlue;
+            }
+            else if (!string.IsNullOrEmpty(cachedHeaderStatusText))
+            {
+                phaseStatusText.text = cachedHeaderStatusText;
+                phaseStatusText.color = cachedHeaderStatusColor;
+            }
+        }
+
+        if (isTyping)
+        {
+            if (typingIndicatorInstance == null && typingIndicatorPrefab != null && chatContentRoot != null)
+            {
+                chatPool?.EnsureInitialChildrenCleared();
+                typingIndicatorInstance = Instantiate(typingIndicatorPrefab, chatContentRoot);
+                typingIndicatorInstance.name = "TypingIndicatorView";
+            }
+
+            if (typingIndicatorInstance != null)
+                typingIndicatorInstance.Show(senderName, contactAvatar != null ? contactAvatar : defaultPartnerAvatarSprite);
+
+            if (sendButton != null) sendButton.interactable = false;
+            if (endTurnButton != null) endTurnButton.interactable = false;
+            if (!IsUserScrolledUp())
+                RequestSmoothScrollToBottom();
+        }
+        else if (typingIndicatorInstance != null)
+        {
+            typingIndicatorInstance.Hide();
+        }
     }
 
     public void ClearChat()
     {
+        if (typingIndicatorInstance != null) typingIndicatorInstance.Hide();
+        isPartnerTypingHeader = false;
+        lastAgentBubble = null;
+        isSmoothScrollingToBottom = false;
+        HideNewMessagePill();
         chatPool?.ReleaseAll();
     }
 
-    private void ScrollChatToBottom()
+    private bool IsUserScrolledUp()
     {
+        if (chatScrollRect == null || chatScrollRect.content == null || chatScrollRect.viewport == null)
+            return false;
+        float overflow = chatScrollRect.content.rect.height - chatScrollRect.viewport.rect.height;
+        if (overflow <= 24f) return false;
+        return chatScrollRect.verticalNormalizedPosition > 0.08f;
+    }
+
+    private void RequestSmoothScrollToBottom()
+    {
+        Canvas.ForceUpdateCanvases();
+        isSmoothScrollingToBottom = true;
+    }
+
+    private void ScrollChatToBottomImmediate()
+    {
+        isSmoothScrollingToBottom = false;
         Canvas.ForceUpdateCanvases();
         if (chatScrollRect != null)
             chatScrollRect.verticalNormalizedPosition = 0f;
+    }
+
+    private void JumpToLatestMessages()
+    {
+        HideNewMessagePill();
+        RequestSmoothScrollToBottom();
+    }
+
+    private void ShowNewMessagePill(int count)
+    {
+        if (newMessagePillButton == null) return;
+        newMessagePillButton.gameObject.SetActive(true);
+        if (newMessagePillText != null)
+        {
+            newMessagePillText.font = UIFontHelper.ResolveDefaultFont();
+            newMessagePillText.text = count > 1 ? $"↓ {count} 条新消息" : "↓ 有新消息";
+        }
+    }
+
+    private void HideNewMessagePill()
+    {
+        unseenMessageCountWhileScrolledUp = 0;
+        if (newMessagePillButton != null)
+            newMessagePillButton.gameObject.SetActive(false);
     }
 
     /// <summary>刷新非对战轻互动模式（StoryChat）下的 1~3 条回复选项（对象池复用）</summary>

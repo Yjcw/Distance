@@ -22,6 +22,7 @@ public class SessionListItemView : MonoBehaviour
     [Header("信息槽位")]
     [SerializeField] private Image avatarImage;
     [SerializeField] private Text nameText;
+    [SerializeField] private Text timeText;
     [SerializeField] private Text statusBadgeText;
     [SerializeField] private Text previewText;
     [SerializeField] private GameObject unreadBadgeRoot;
@@ -88,6 +89,16 @@ public class SessionListItemView : MonoBehaviour
             nameText.font = font;
             nameText.text = record.DisplayName;
             nameText.color = isSelected ? NameSelectedColor : NameNormalColor;
+        }
+
+        if (timeText != null)
+        {
+            timeText.font = font;
+            string t = string.IsNullOrWhiteSpace(record.LastMessageTimeText)
+                ? GameClockService.CurrentTimeText
+                : record.LastMessageTimeText;
+            timeText.text = t;
+            timeText.color = StatusOngoingColor;
         }
 
         bool hasUnread = !isSelected && record.UnreadCount > 0;

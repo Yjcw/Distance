@@ -41,6 +41,17 @@ public class MessageCardStyleSetSO : ScriptableObject
     public Sprite capsuleSprite;
     public Sprite rangeChipSprite;
     public Sprite hoverRingSprite;
+    public Sprite tokenHexSprite;
+    public Sprite rangePointerSprite;
+    public Sprite effectStripSprite;
+
+    [Header("6 类消息默认分类小图标（纯白透明 PNG，运行时按分类着色）")]
+    public Sprite approachIcon;
+    public Sprite retreatIcon;
+    public Sprite resonateIcon;
+    public Sprite transformIcon;
+    public Sprite coreDraftIcon;
+    public Sprite noiseIcon;
 
     [Header("8 种状态变种样式")]
     public MessageCardVariantStyle normalStyle = new MessageCardVariantStyle
@@ -202,6 +213,34 @@ public class MessageCardStyleSetSO : ScriptableObject
             case MessageCategory.CoreDraft: return coreDraftColor;
             case MessageCategory.Noise: return noiseColor;
             default: return approachColor;
+        }
+    }
+
+    public Sprite GetCategoryIcon(MessageCategory category)
+    {
+        switch (category)
+        {
+            case MessageCategory.Approach: return approachIcon;
+            case MessageCategory.Retreat: return retreatIcon;
+            case MessageCategory.Resonate: return resonateIcon;
+            case MessageCategory.Transform: return transformIcon;
+            case MessageCategory.CoreDraft: return coreDraftIcon;
+            case MessageCategory.Noise: return noiseIcon;
+            default: return approachIcon;
+        }
+    }
+
+    public static string GetCategoryShortLabel(MessageCategory category)
+    {
+        switch (category)
+        {
+            case MessageCategory.Approach: return "试探";
+            case MessageCategory.Retreat: return "留白";
+            case MessageCategory.Resonate: return "共鸣";
+            case MessageCategory.Transform: return "转化";
+            case MessageCategory.CoreDraft: return "真心";
+            case MessageCategory.Noise: return "杂讯";
+            default: return "消息";
         }
     }
 

@@ -4,6 +4,7 @@
       "id": "s1_approach",
       "displayName": "放慢语气试探",
       "category": "Approach",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Approach",
       "tokenCost": 1,
       "effectSummary": "全距离：心防 -2，拉近 1 格",
       "playableZone": { "kind": "Any" },
@@ -27,6 +28,7 @@
       "id": "s1_retreat",
       "displayName": "给彼此留白",
       "category": "Retreat",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Retreat",
       "tokenCost": 1,
       "effectSummary": "全距离：退远 1 格，抽 1 条消息（躲避近距刺伤）",
       "playableZone": { "kind": "Any" },
@@ -50,6 +52,7 @@
       "id": "s1_resonate",
       "displayName": "坦诚致歉共鸣",
       "category": "Resonate",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Resonate",
       "tokenCost": 2,
       "effectSummary": "距离 1~2 最佳契合（心防 -6）；远距离越界反噬（稳定度 -2，退远 1 格）",
       "playableZone": { "kind": "Any" },
@@ -69,7 +72,7 @@
       "agentLines": [
         "那天我太急着讲道理，反而忽略了你其实也很委屈。"
       ],
-      "partnerSweetReply": "……你终于肯承认那天语气太冲了。其实我也不是故意发脾气的。",
+      "partnerSweetReply": "[[hesitate]]……你终于肯承认那天语气太冲了。其实我也不是故意发脾气的。",
       "partnerNormalReply": "嗯，我知道了。",
       "partnerBacklashReply": "隔这么远突然讲这些，听起来像在敷衍我。"
     },
@@ -77,6 +80,7 @@
       "id": "s1_core_draft",
       "displayName": "未发送的真心 · 给小林",
       "category": "CoreDraft",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_CoreDraft",
       "tokenCost": 0,
       "effectSummary": "0 Token · 心防归零且进入距离 0 时自动上手，发出即达成理解",
       "playableZone": { "kind": "ZeroOnly" },

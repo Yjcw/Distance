@@ -1,0 +1,38 @@
+{
+  "links": [
+    {
+      "id": "post_xiaolin_rain",
+      "platformName": "微光动态",
+      "urlDisplay": "https://moment.link/p/xiaolin-0924",
+      "cardTitle": "「有些话当面说不出口，只能在雨夜写给自己」",
+      "cardSnippet": "有时候觉得，越是亲近的人，越容易用讲道理的方式把对方推远……",
+      "authorName": "小林",
+      "authorHandle": "@lin_rain",
+      "publishTime": "昨晚 23:42 · 来自 桌面端 · 朋友可见",
+      "authorAvatarPath": "",
+      "postTitle": "有些话当面说不出口，只能在雨夜写给自己",
+      "postBody": "降温的晚上总容易想起以前一起走回宿舍的路。\n\n那天其实我也不是想吵架，只是刚被项目组否定了一整天，情绪绷到极点，最不想听到的就是“你当时如果换个做法就好了”。道理我全都懂，可那一刻我只是希望有人先问一句“你是不是也很累”。\n\n话赶话说到最后，两边都沉默下来。现在反而不知道该怎么先发第一条消息了。",
+      "tags": [
+        "#深夜碎碎念",
+        "#有些话没说出口",
+        "#降温了"
+      ],
+      "imageResourcePath": "UI/Posts/Post_Xiaolin_Rain",
+      "likeCount": 14,
+      "commentCount": 2,
+      "repostCount": 1,
+      "comments": [
+        {
+          "authorName": "阿哲",
+          "timeText": "昨晚 23:58",
+          "content": "抱抱你，大家都是太熟了反而忘了先安抚情绪。等气消了好好聊聊，他肯定也不是故意的。"
+        },
+        {
+          "authorName": "小林（作者回复）",
+          "timeText": "今天 00:12",
+          "content": "嗯……其实我也在等一个台阶，只是怕他又一上来跟我讲大道理。"
+        }
+      ]
+    }
+  ]
+}

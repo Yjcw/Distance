@@ -42,17 +42,18 @@ public class StoryReplyOptionView : MonoBehaviour
     public void Bind(int optionIndex, StoryReplyOption option, bool isSelected)
     {
         boundOptionIndex = optionIndex;
-        Font font = UIFontHelper.ResolveDefaultFont();
+        Font uiFont = UIFontHelper.ResolveDefaultFont();
+        Font narrativeFont = UIFontHelper.ResolveNarrativeFont();
 
         if (indexBadgeText != null)
         {
-            indexBadgeText.font = font;
+            indexBadgeText.font = uiFont;
             indexBadgeText.text = $"{optionIndex + 1}";
         }
 
         if (replyBodyText != null)
         {
-            replyBodyText.font = font;
+            replyBodyText.font = narrativeFont;
             replyBodyText.text = option != null ? option.replyText : string.Empty;
         }
 
@@ -61,7 +62,7 @@ public class StoryReplyOptionView : MonoBehaviour
             battleHintTagRoot.SetActive(entersBattle);
         if (battleHintTagText != null && entersBattle)
         {
-            battleHintTagText.font = font;
+            battleHintTagText.font = uiFont;
             battleHintTagText.text = "进入心距";
         }
 

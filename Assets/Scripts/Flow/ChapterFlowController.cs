@@ -88,6 +88,11 @@ public class ChapterFlowController : MonoBehaviour
         if (clearExistingConversations)
             sessionController.ClearAllConversations();
 
+        if (!string.IsNullOrWhiteSpace(stage.storyStartTime) || !string.IsNullOrWhiteSpace(stage.storyDate))
+            GameClockService.SetStoryClock(stage.storyStartTime, stage.storyDate);
+        else
+            GameClockService.ApplyDefaultForStageId(stage.stageId);
+
         Debug.Log($"[ChapterFlow] 进入阶段：{stage.stageTitle} ({stage.stageId})");
         GameEventBus.Publish(new StageChangedEvent(stage.stageId, stage.stageTitle));
 

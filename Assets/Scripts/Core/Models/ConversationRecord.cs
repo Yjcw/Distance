@@ -1,18 +1,30 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum ChatDeliveryState
+{
+    None,      // 非 Agent 消息或无需状态
+    Sending,   // 发送中…
+    Delivered, // 已送达
+    Read       // ✓ 已读
+}
+
 /// <summary>单条历史聊天记录数据</summary>
 public struct ChatLogEntry
 {
+    public const string TimestampSenderTag = "__TIME__";
+
     public ChatSenderRole Role;
     public string SenderName;
     public string Content;
+    public ChatDeliveryState DeliveryState;
 
-    public ChatLogEntry(ChatSenderRole role, string senderName, string content)
+    public ChatLogEntry(ChatSenderRole role, string senderName, string content, ChatDeliveryState deliveryState = ChatDeliveryState.None)
     {
         Role = role;
         SenderName = senderName;
         Content = content;
+        DeliveryState = deliveryState;
     }
 }
 
@@ -24,6 +36,7 @@ public struct ChatLogEntry
 public sealed class ConversationRecord
 {
     private readonly List<ChatLogEntry> chatHistory = new List<ChatLogEntry>();
+    private int lastTimestampMinute = int.MinValue;
 
     public string ConversationId { get; }
     public ConversationMode Mode { get; private set; } = ConversationMode.ReadOnly;
@@ -42,6 +55,7 @@ public sealed class ConversationRecord
     public IReadOnlyList<ChatLogEntry> ChatHistory => chatHistory;
     public int UnreadCount { get; private set; }
     public string LastPreviewText { get; private set; } = string.Empty;
+    public string LastMessageTimeText { get; private set; } = string.Empty;
 
     public string DisplayName
     {
@@ -166,6 +180,22 @@ public sealed class ConversationRecord
     /// <summary>推进剧情对话到指定节点（返回目标节点的 onEnterFlag，若有）</summary>
     public string AdvanceStoryNode(string nextNodeId, bool isCurrentlyOpen)
     {
+        string flag = AdvanceStoryNodeDeferred(nextNodeId, out string[] pendingLines);
+        if (pendingLines != null)
+        {
+            for (int i = 0; i < pendingLines.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(pendingLines[i]))
+                    AppendChat(ChatSenderRole.Partner, DisplayName, pendingLines[i], isCurrentlyOpen);
+            }
+        }
+        return flag;
+    }
+
+    /// <summary>推进剧情节点状态但不立即写入对方台词，交由表现层按“正在输入…”节奏逐条推送</summary>
+    public string AdvanceStoryNodeDeferred(string nextNodeId, out string[] pendingPartnerLines)
+    {
+        pendingPartnerLines = null;
         if (StoryConfig == null) return null;
         StoryDialogueNode next = StoryConfig.FindNode(nextNodeId);
         if (next == null)
@@ -175,7 +205,7 @@ public sealed class ConversationRecord
         }
 
         CurrentStoryNodeId = next.nodeId;
-        AppendStoryPartnerLines(next, isCurrentlyOpen);
+        pendingPartnerLines = next.partnerLines;
 
         if (next.replyOptions == null || next.replyOptions.Count == 0)
         {
@@ -203,6 +233,7 @@ public sealed class ConversationRecord
         {
             chatHistory.Clear();
             UnreadCount = 0;
+            lastTimestampMinute = int.MinValue;
             LastPreviewText = string.Empty;
         }
 
@@ -245,20 +276,72 @@ public sealed class ConversationRecord
         EnterBattleMode(CaseConfig, incomingOpeningOverride, markOpeningAsUnread, clearHistory: true);
     }
 
-    public void AppendChat(ChatSenderRole role, string senderName, string content, bool isCurrentlyOpen)
+    /// <summary>尝试在聊天流中插入仿微信居中的轻量时间戳（首次发言或间隔 >= 3 故事分钟）</summary>
+    public bool TryInsertTimeStampIfNeeded(out string insertedTimeText)
+    {
+        insertedTimeText = null;
+        int nowMin = GameClockService.TotalMinutes;
+        if (lastTimestampMinute != int.MinValue && nowMin - lastTimestampMinute < 3)
+            return false;
+
+        lastTimestampMinute = nowMin;
+        insertedTimeText = GameClockService.CurrentTimeText;
+        chatHistory.Add(new ChatLogEntry(ChatSenderRole.System, ChatLogEntry.TimestampSenderTag, insertedTimeText));
+        return true;
+    }
+
+    public void AppendChat(ChatSenderRole role, string senderName, string content, bool isCurrentlyOpen, bool updatePreview = true, ChatDeliveryState deliveryState = ChatDeliveryState.None)
     {
         if (string.IsNullOrEmpty(content)) return;
 
-        chatHistory.Add(new ChatLogEntry(role, senderName, content));
-
-        if (!content.StartsWith("——"))
+        bool isRealDialogue = role == ChatSenderRole.Partner || role == ChatSenderRole.Agent;
+        if (isRealDialogue)
         {
-            LastPreviewText = role == ChatSenderRole.Agent ? $"[Agent] {content}" : content;
+            TryInsertTimeStampIfNeeded(out _);
+            LastMessageTimeText = GameClockService.CurrentTimeText;
         }
 
-        if (!isCurrentlyOpen && role != ChatSenderRole.Agent && !content.StartsWith("——"))
+        if (role == ChatSenderRole.Partner)
+            MarkAllAgentMessagesRead();
+
+        chatHistory.Add(new ChatLogEntry(role, senderName, content, deliveryState));
+
+        if (updatePreview && !content.StartsWith("——"))
+        {
+            string preview = ExternalLinkRegistry.FormatPreviewText(content);
+            LastPreviewText = role == ChatSenderRole.Agent ? $"[Agent] {preview}" : preview;
+        }
+
+        if (updatePreview && !isCurrentlyOpen && role != ChatSenderRole.Agent && !content.StartsWith("——"))
         {
             UnreadCount++;
+        }
+    }
+
+    public void UpdateLastAgentDeliveryState(ChatDeliveryState state)
+    {
+        for (int i = chatHistory.Count - 1; i >= 0; i--)
+        {
+            if (chatHistory[i].Role == ChatSenderRole.Agent)
+            {
+                ChatLogEntry entry = chatHistory[i];
+                entry.DeliveryState = state;
+                chatHistory[i] = entry;
+                return;
+            }
+        }
+    }
+
+    public void MarkAllAgentMessagesRead()
+    {
+        for (int i = chatHistory.Count - 1; i >= 0; i--)
+        {
+            if (chatHistory[i].Role == ChatSenderRole.Agent && chatHistory[i].DeliveryState != ChatDeliveryState.Read)
+            {
+                ChatLogEntry entry = chatHistory[i];
+                entry.DeliveryState = ChatDeliveryState.Read;
+                chatHistory[i] = entry;
+            }
         }
     }
 

@@ -1,6 +1,8 @@
 {
   "stageId": "stage_01_prologue",
   "stageTitle": "第一阶段 · 序章对齐",
+  "storyStartTime": "18:30",
+  "storyDate": "2026/12/26",
   "nextStageId": "stage_02_latenight",
   "initialConversations": [
     {

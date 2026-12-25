@@ -96,6 +96,16 @@ public readonly struct StageChangedEvent
     }
 }
 
+public readonly struct ExternalLinkClickedEvent
+{
+    public readonly string LinkId;
+
+    public ExternalLinkClickedEvent(string linkId)
+    {
+        LinkId = linkId;
+    }
+}
+
 #endregion
 
 /// <summary>

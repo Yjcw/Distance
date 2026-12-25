@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -7,6 +9,7 @@ using UnityEngine.UI;
 /// <summary>
 /// 轻量交互协调层：
 /// 将用户输入、HUD 事件转交给 ConversationManager 与当前模式的状态机/剧情节点，
+/// 协调“对方正在输入…”按文本长度自然延迟的真实对话节奏，
 /// 并通过 GameEventBus 向章节导演与视听反馈模块广播核心事件。
 /// </summary>
 public class SessionController : MonoBehaviour
@@ -14,12 +17,27 @@ public class SessionController : MonoBehaviour
     [Header("界面引用")]
     [SerializeField] private SessionHUDView hudView;
 
+    [Header("对方正在输入…节奏参数（按字数动态缩放）")]
+    [SerializeField] private float typingPreDelaySeconds = 0.55f;
+    [SerializeField] private float typingPreDelayPerAgentChar = 0.012f;
+    [SerializeField] private float typingPreDelayMaxSeconds = 0.95f;
+    [SerializeField] private float typingBaseSeconds = 0.45f;
+    [SerializeField] private float typingSecondsPerChar = 0.034f;
+    [SerializeField] private float typingMinSeconds = 0.58f;
+    [SerializeField] private float typingMaxSeconds = 2.05f;
+    [SerializeField] private float multiLinePauseSeconds = 0.42f;
+    [SerializeField] private float hesitateDeletePauseSeconds = 0.55f;
+
     private readonly ConversationManager manager = new ConversationManager();
     private int selectedHandIndex = -1;
     private int selectedStoryReplyIndex = -1;
     private int hoveredHandIndex = -1;
     private int? hoveredPreviewDistance;
     private int demoFollowUpIndex;
+
+    private Coroutine activeTypingCoroutine;
+    private Action flushPendingTypingAction;
+    private bool IsPartnerTyping => activeTypingCoroutine != null;
 
     private static readonly string[] DemoIncomingLines =
     {
@@ -54,6 +72,7 @@ public class SessionController : MonoBehaviour
 
     private void OnDisable()
     {
+        FlushAndCancelTyping(commitPending: false);
         if (hudView == null) return;
         hudView.ConversationSelected -= SelectConversation;
         hudView.MessageClicked -= HandleMessageClicked;
@@ -104,7 +123,8 @@ public class SessionController : MonoBehaviour
             return;
         }
 
-        if (hudView != null && hudView.IsPilePopupVisible) return;
+        if (hudView != null && (hudView.IsPilePopupVisible || hudView.IsExternalLinkPopupVisible)) return;
+        if (IsPartnerTyping) return;
 
         if (ActiveConversation.Mode == ConversationMode.StoryChat)
         {
@@ -122,6 +142,7 @@ public class SessionController : MonoBehaviour
 
     public void ClearAllConversations()
     {
+        FlushAndCancelTyping(commitPending: false);
         manager.ClearAll();
         ResetInteractionSelection();
         if (hudView != null)
@@ -157,21 +178,40 @@ public class SessionController : MonoBehaviour
 
     public void PushIncomingMessage(string conversationId, string senderName, string messageText)
     {
-        ConversationRecord rec = manager.PushIncomingMessage(conversationId, senderName, messageText, out bool isOpen);
+        ConversationRecord target = manager.Find(conversationId);
+        bool isOpen = target != null && ActiveConversation == target;
+
+        if (isOpen && !IsPartnerTyping && !string.IsNullOrWhiteSpace(messageText))
+        {
+            string resolvedSender = string.IsNullOrWhiteSpace(senderName) ? target.DisplayName : senderName;
+            StartTypingSequence(
+                target,
+                resolvedSender,
+                new[] { messageText },
+                onComplete: () =>
+                {
+                    if (hudView != null)
+                        hudView.RefreshConversationList(manager.Conversations, manager.ActiveConversationId);
+                    GameEventBus.Publish(new IncomingMessageEvent(target.ConversationId, isNewConversation: false, isCurrentlyOpen: ActiveConversation == target));
+                });
+            return;
+        }
+
+        ConversationRecord rec = manager.PushIncomingMessage(conversationId, senderName, messageText, out bool nowOpen);
         if (rec == null) return;
 
         if (hudView != null)
         {
-            if (isOpen)
+            if (nowOpen)
                 hudView.PushChatMessage(ChatSenderRole.Partner, string.IsNullOrWhiteSpace(senderName) ? rec.DisplayName : senderName, messageText);
 
             hudView.RefreshConversationList(
                 manager.Conversations,
                 manager.ActiveConversationId,
-                newlyPoppedConversationId: isOpen ? null : rec.ConversationId);
+                newlyPoppedConversationId: nowOpen ? null : rec.ConversationId);
         }
 
-        GameEventBus.Publish(new IncomingMessageEvent(rec.ConversationId, isNewConversation: false, isCurrentlyOpen: isOpen));
+        GameEventBus.Publish(new IncomingMessageEvent(rec.ConversationId, isNewConversation: false, isCurrentlyOpen: nowOpen));
     }
 
     public void SetConversationMode(
@@ -182,6 +222,9 @@ public class SessionController : MonoBehaviour
         string readOnlyHint = null,
         string optionalMessage = null)
     {
+        if (ActiveConversation != null && ActiveConversation.ConversationId == conversationId)
+            FlushAndCancelTyping();
+
         ConversationRecord rec = manager.SetMode(
             conversationId, targetMode, storyDialogue, battleCase, readOnlyHint, optionalMessage, out string enterFlag);
         if (rec == null) return;
@@ -214,6 +257,7 @@ public class SessionController : MonoBehaviour
 
     public void SelectConversation(string conversationId)
     {
+        FlushAndCancelTyping();
         ConversationRecord rec = manager.Select(conversationId, out bool firstTimeOpened);
         if (rec == null) return;
 
@@ -231,6 +275,7 @@ public class SessionController : MonoBehaviour
 
     public void DeselectConversation()
     {
+        FlushAndCancelTyping();
         manager.Deselect();
         ResetInteractionSelection();
         if (hudView != null)
@@ -245,6 +290,7 @@ public class SessionController : MonoBehaviour
     {
         if (ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle) return;
 
+        FlushAndCancelTyping(commitPending: false);
         ResetInteractionSelection();
         ActiveConversation.EnterBattleMode(ActiveConversation.CaseConfig, markOpeningAsUnread: false, clearHistory: true);
 
@@ -263,6 +309,7 @@ public class SessionController : MonoBehaviour
     public void DebugForceWinCurrentBattle()
     {
         if (ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle || StateMachine == null) return;
+        FlushAndCancelTyping(commitPending: false);
         StateMachine.TransitionTo(new SessionEndedState(SessionOutcome.Completed, SessionFailReason.None));
         AppendActiveChat(ChatSenderRole.System, "", "[调试] 已触发当前会话达成理解。");
         SyncAll();
@@ -279,6 +326,7 @@ public class SessionController : MonoBehaviour
 
     private void HandleEscapeKey()
     {
+        if (hudView != null && hudView.IsExternalLinkPopupVisible) { hudView.HideExternalLinkPopup(); return; }
         if (hudView != null && hudView.IsPilePopupVisible) { hudView.HidePilePopup(); return; }
         if (selectedHandIndex >= 0) { SelectHandCard(-1); return; }
         if (selectedStoryReplyIndex >= 0) { SelectStoryReply(-1); return; }
@@ -327,6 +375,7 @@ public class SessionController : MonoBehaviour
 
     private void HandleStoryReplyClicked(int optionIndex)
     {
+        if (IsPartnerTyping) return;
         if (ActiveConversation == null || ActiveConversation.Mode != ConversationMode.StoryChat) return;
         StoryDialogueNode node = ActiveConversation.CurrentStoryNode;
         if (node == null || node.replyOptions == null || optionIndex < 0 || optionIndex >= node.replyOptions.Count) return;
@@ -348,6 +397,7 @@ public class SessionController : MonoBehaviour
 
     private void HandleMessageClicked(int handIndex)
     {
+        if (IsPartnerTyping) return;
         if (ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle) return;
         if (StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn) return;
 
@@ -366,10 +416,11 @@ public class SessionController : MonoBehaviour
 
     private void HandleSendClicked()
     {
-        if (ActiveConversation == null) return;
+        if (IsPartnerTyping || ActiveConversation == null) return;
         if (ActiveConversation.Mode == ConversationMode.StoryChat) { SendSelectedStoryReply(); return; }
         if (ActiveConversation.Mode != ConversationMode.Battle || StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn || selectedHandIndex < 0) return;
 
+        ConversationRecord targetConv = ActiveConversation;
         bool wasBarrierPositive = StateMachine.Context.CurrentBarrier > 0;
         SendMessageResult res = StateMachine.SendMessage(selectedHandIndex);
         if (res == null || !res.Success) return;
@@ -377,78 +428,123 @@ public class SessionController : MonoBehaviour
         bool zeroJustUnlocked = wasBarrierPositive && StateMachine.Context.ZeroDistanceUnlocked;
         ResetInteractionSelection();
 
-        if (res.SentMessage != null)
-        {
-            AppendActiveChat(ChatSenderRole.Agent, "AGENT", res.SentMessage.GetAgentLine());
-            string partnerReply = ResolvePartnerReply(res.SentMessage.Data, res.FitState);
-            if (!string.IsNullOrEmpty(partnerReply))
-                AppendActiveChat(ChatSenderRole.Partner, ActiveConversation.DisplayName, partnerReply);
-            AppendActiveChat(ChatSenderRole.System, "", res.Summary);
-        }
+        string agentLine = res.SentMessage != null ? res.SentMessage.GetAgentLine() : null;
+        if (!string.IsNullOrEmpty(agentLine))
+            AppendChatToRecord(targetConv, ChatSenderRole.Agent, "AGENT", agentLine, ChatDeliveryState.Sending);
 
-        GameEventBus.Publish(new BattleMessageSentEvent(ActiveConversation.ConversationId, res, zeroJustUnlocked));
-        SyncAll();
+        string partnerReply = res.SentMessage != null ? ResolvePartnerReply(res.SentMessage.Data, res.FitState) : null;
+        string summary = res.Summary;
+
+        Action finishBattleSend = () =>
+        {
+            if (!string.IsNullOrEmpty(summary))
+                AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, summary);
+            GameEventBus.Publish(new BattleMessageSentEvent(targetConv.ConversationId, res, zeroJustUnlocked));
+            SyncAll();
+        };
+
+        if (!string.IsNullOrEmpty(partnerReply))
+        {
+            if (hudView != null) hudView.SetSelectedHandIndex(-1, false);
+            StartTypingSequence(targetConv, targetConv.DisplayName, new[] { partnerReply }, finishBattleSend, ComputeReadDelay(agentLine), transitionAgentDelivery: true);
+        }
+        else
+        {
+            SetAgentDelivery(targetConv, ChatDeliveryState.Read);
+            finishBattleSend();
+        }
     }
 
     private void SendSelectedStoryReply()
     {
-        StoryDialogueNode node = ActiveConversation.CurrentStoryNode;
+        ConversationRecord targetConv = ActiveConversation;
+        StoryDialogueNode node = targetConv.CurrentStoryNode;
         if (node == null || node.replyOptions == null || selectedStoryReplyIndex < 0 || selectedStoryReplyIndex >= node.replyOptions.Count) return;
 
         StoryReplyOption chosen = node.replyOptions[selectedStoryReplyIndex];
         selectedStoryReplyIndex = -1;
         if (chosen == null) return;
 
-        AppendActiveChat(ChatSenderRole.Agent, "AGENT", chosen.replyText);
-        string convId = ActiveConversation.ConversationId;
+        AppendChatToRecord(targetConv, ChatSenderRole.Agent, "AGENT", chosen.replyText, ChatDeliveryState.Sending);
+        string convId = targetConv.ConversationId;
 
         if (chosen.enterBattleCase != null)
         {
-            ActiveConversation.EnterBattleMode(chosen.enterBattleCase, markOpeningAsUnread: false, clearHistory: false);
-            if (hudView != null) { hudView.ResetBarSmoothing(); hudView.LoadChatHistory(ActiveConversation.ChatHistory); }
+            SetAgentDelivery(targetConv, ChatDeliveryState.Read);
+            targetConv.EnterBattleMode(chosen.enterBattleCase, markOpeningAsUnread: false, clearHistory: false);
+            if (hudView != null) { hudView.ResetBarSmoothing(); hudView.LoadChatHistory(targetConv.ChatHistory); }
             SyncAll();
+            if (!string.IsNullOrWhiteSpace(chosen.emitFlag))
+                GameEventBus.Publish(new StoryFlagEvent(convId, chosen.emitFlag));
         }
         else if (!string.IsNullOrWhiteSpace(chosen.nextNodeId))
         {
-            string enterFlag = ActiveConversation.AdvanceStoryNode(chosen.nextNodeId, isCurrentlyOpen: true);
-            if (hudView != null) hudView.LoadChatHistory(ActiveConversation.ChatHistory);
-            SyncAll();
-            if (!string.IsNullOrWhiteSpace(enterFlag))
-                GameEventBus.Publish(new StoryFlagEvent(convId, enterFlag));
+            string enterFlag = targetConv.AdvanceStoryNodeDeferred(chosen.nextNodeId, out string[] pendingLines);
+            if (hudView != null) hudView.RefreshStoryReplies(null, -1);
+
+            Action finishStoryAdvance = () =>
+            {
+                SyncAll();
+                if (!string.IsNullOrWhiteSpace(enterFlag))
+                    GameEventBus.Publish(new StoryFlagEvent(convId, enterFlag));
+                if (!string.IsNullOrWhiteSpace(chosen.emitFlag))
+                    GameEventBus.Publish(new StoryFlagEvent(convId, chosen.emitFlag));
+            };
+
+            if (pendingLines != null && pendingLines.Length > 0)
+                StartTypingSequence(targetConv, targetConv.DisplayName, pendingLines, finishStoryAdvance, ComputeReadDelay(chosen.replyText), transitionAgentDelivery: true);
+            else
+            {
+                SetAgentDelivery(targetConv, ChatDeliveryState.Read);
+                finishStoryAdvance();
+            }
         }
         else
         {
-            ActiveConversation.EnterReadOnlyMode(chosen.postReplyReadOnlyHint, clearHistory: false);
+            SetAgentDelivery(targetConv, ChatDeliveryState.Delivered);
+            targetConv.EnterReadOnlyMode(chosen.postReplyReadOnlyHint, clearHistory: false);
             SyncAll();
+            if (!string.IsNullOrWhiteSpace(chosen.emitFlag))
+                GameEventBus.Publish(new StoryFlagEvent(convId, chosen.emitFlag));
         }
-
-        if (!string.IsNullOrWhiteSpace(chosen.emitFlag))
-            GameEventBus.Publish(new StoryFlagEvent(convId, chosen.emitFlag));
     }
 
     private void HandleEndTurnClicked()
     {
-        if (ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle) return;
+        if (IsPartnerTyping || ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle) return;
         if (StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn) return;
 
+        ConversationRecord targetConv = ActiveConversation;
         ResetInteractionSelection();
         PartnerTurnResult partnerRes = StateMachine.EndAgentTurn();
 
-        if (partnerRes != null)
+        string reply = partnerRes != null && partnerRes.Intent != null
+            ? (partnerRes.Hit ? partnerRes.Intent.hitReplyLine : partnerRes.Intent.missReplyLine)
+            : null;
+        string summary = partnerRes != null ? partnerRes.Summary : null;
+        bool isOngoing = StateMachine.Context.Outcome == SessionOutcome.Ongoing;
+        int nextTurn = StateMachine.Context.CurrentContextTurn;
+
+        Action finishPartnerTurn = () =>
         {
-            string reply = partnerRes.Intent != null
-                ? (partnerRes.Hit ? partnerRes.Intent.hitReplyLine : partnerRes.Intent.missReplyLine)
-                : null;
-            if (!string.IsNullOrEmpty(reply))
-                AppendActiveChat(ChatSenderRole.Partner, ActiveConversation.DisplayName, reply);
-            AppendActiveChat(ChatSenderRole.System, "", partnerRes.Summary);
+            if (!string.IsNullOrEmpty(summary))
+                AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, summary);
+            if (isOngoing)
+                AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, $"—— 第 {nextTurn} 轮上下文开始 ——");
+
+            GameEventBus.Publish(new BattlePartnerTurnEvent(targetConv.ConversationId, partnerRes));
+            SyncAll();
+        };
+
+        if (!string.IsNullOrEmpty(reply))
+        {
+            if (hudView != null) hudView.SetSelectedHandIndex(-1, false);
+            StartTypingSequence(targetConv, targetConv.DisplayName, new[] { reply }, finishPartnerTurn);
         }
-
-        if (StateMachine.Context.Outcome == SessionOutcome.Ongoing)
-            AppendActiveChat(ChatSenderRole.System, "", $"—— 第 {StateMachine.Context.CurrentContextTurn} 轮上下文开始 ——");
-
-        GameEventBus.Publish(new BattlePartnerTurnEvent(ActiveConversation.ConversationId, partnerRes));
-        SyncAll();
+        else
+        {
+            finishPartnerTurn();
+        }
     }
 
     private void HandleEndOverlayContinue()
@@ -574,11 +670,201 @@ public class SessionController : MonoBehaviour
         }
     }
 
+    public bool HasActiveConversation => ActiveConversation != null;
+
+    /// <summary>向当前打开的会话追加一条持久化系统提示（发送消息/切换会话后不消失，且不覆盖侧栏摘要）</summary>
+    public void AppendActiveSystemNotice(string content)
+    {
+        if (ActiveConversation == null || string.IsNullOrEmpty(content)) return;
+        ActiveConversation.AppendChat(ChatSenderRole.System, string.Empty, content, isCurrentlyOpen: true, updatePreview: false);
+        if (hudView != null) hudView.PushChatMessage(ChatSenderRole.System, string.Empty, content);
+    }
+
     private void AppendActiveChat(ChatSenderRole role, string senderName, string content)
     {
         if (ActiveConversation == null || string.IsNullOrEmpty(content)) return;
-        ActiveConversation.AppendChat(role, senderName, content, isCurrentlyOpen: true);
-        if (hudView != null) hudView.PushChatMessage(role, senderName, content);
+        AppendChatToRecord(ActiveConversation, role, senderName, content);
+    }
+
+    private void AppendChatToRecord(
+        ConversationRecord rec,
+        ChatSenderRole role,
+        string senderName,
+        string content,
+        ChatDeliveryState deliveryState = ChatDeliveryState.None)
+    {
+        if (rec == null || string.IsNullOrEmpty(content)) return;
+        bool isCurrentlyOpen = ActiveConversation == rec;
+        int prevCount = rec.ChatHistory.Count;
+
+        rec.AppendChat(role, senderName, content, isCurrentlyOpen, updatePreview: true, deliveryState: deliveryState);
+
+        if (isCurrentlyOpen && hudView != null)
+        {
+            // If AppendChat auto-inserted a centered timestamp right before this message, push it too
+            for (int i = prevCount; i < rec.ChatHistory.Count; i++)
+            {
+                ChatLogEntry added = rec.ChatHistory[i];
+                bool isStamp = added.Role == ChatSenderRole.System && added.SenderName == ChatLogEntry.TimestampSenderTag;
+                hudView.PushChatMessage(added.Role, added.SenderName, added.Content, added.DeliveryState, playPopIn: !isStamp);
+            }
+        }
+    }
+
+    private void SetAgentDelivery(ConversationRecord rec, ChatDeliveryState state)
+    {
+        if (rec == null) return;
+        rec.UpdateLastAgentDeliveryState(state);
+        if (ActiveConversation == rec && hudView != null)
+            hudView.UpdateLastAgentDeliveryState(state);
+    }
+
+    /// <summary>按消息文本字数计算真实自然的打字延迟（剔除 [[hesitate]] 与 [[link:...]] 标记）</summary>
+    private float ComputeTypingDuration(string rawText)
+    {
+        string visible = ChatMarkupHelper.StripHesitationTag(rawText ?? string.Empty);
+        if (ExternalLinkRegistry.TryExtractLink(visible, out string clean, out _, out _))
+            visible = clean;
+        int charCount = visible.Trim().Length;
+        return Mathf.Clamp(typingBaseSeconds + charCount * typingSecondsPerChar, typingMinSeconds, typingMaxSeconds);
+    }
+
+    /// <summary>按玩家刚发出消息的长度，计算对方“看到并读完消息”前的自然停顿时间</summary>
+    private float ComputeReadDelay(string agentSentText)
+    {
+        int len = string.IsNullOrWhiteSpace(agentSentText) ? 0 : agentSentText.Trim().Length;
+        return Mathf.Clamp(typingPreDelaySeconds + len * typingPreDelayPerAgentChar, typingPreDelaySeconds, typingPreDelayMaxSeconds);
+    }
+
+    private void StartTypingSequence(
+        ConversationRecord targetConv,
+        string senderName,
+        string[] lines,
+        Action onComplete,
+        float? firstPreDelayOverride = null,
+        bool transitionAgentDelivery = false)
+    {
+        FlushAndCancelTyping();
+
+        List<string> validLines = new List<string>();
+        if (lines != null)
+        {
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(lines[i]))
+                    validLines.Add(lines[i]);
+            }
+        }
+
+        if (validLines.Count == 0)
+        {
+            if (transitionAgentDelivery) SetAgentDelivery(targetConv, ChatDeliveryState.Read);
+            onComplete?.Invoke();
+            return;
+        }
+
+        int deliveredCount = 0;
+        flushPendingTypingAction = () =>
+        {
+            if (transitionAgentDelivery) SetAgentDelivery(targetConv, ChatDeliveryState.Read);
+            for (int i = deliveredCount; i < validLines.Count; i++)
+                AppendChatToRecord(targetConv, ChatSenderRole.Partner, senderName, validLines[i]);
+            deliveredCount = validLines.Count;
+            onComplete?.Invoke();
+        };
+
+        float firstWait = firstPreDelayOverride ?? typingPreDelaySeconds;
+        activeTypingCoroutine = StartCoroutine(RunTypingSequenceRoutine(
+            targetConv, senderName, validLines, firstWait, transitionAgentDelivery,
+            () => deliveredCount,
+            val => deliveredCount = val,
+            onComplete));
+    }
+
+    private IEnumerator RunTypingSequenceRoutine(
+        ConversationRecord targetConv,
+        string senderName,
+        List<string> lines,
+        float firstPreWait,
+        bool transitionAgentDelivery,
+        Func<int> getDelivered,
+        Action<int> setDelivered,
+        Action onComplete)
+    {
+        for (int i = 0; i < lines.Count; i++)
+        {
+            float preWait = i == 0 ? firstPreWait : multiLinePauseSeconds;
+
+            // First message after Agent send: Sending -> Delivered -> Read cadence!
+            if (i == 0 && transitionAgentDelivery)
+            {
+                float sendTick = Mathf.Min(0.14f, preWait * 0.25f);
+                yield return new WaitForSecondsRealtime(sendTick);
+                SetAgentDelivery(targetConv, ChatDeliveryState.Delivered);
+
+                float remain = Mathf.Max(0f, preWait - sendTick);
+                float beforeRead = remain * 0.55f;
+                float afterRead = remain - beforeRead;
+
+                if (beforeRead > 0f)
+                    yield return new WaitForSecondsRealtime(beforeRead);
+                SetAgentDelivery(targetConv, ChatDeliveryState.Read);
+
+                if (afterRead > 0f)
+                    yield return new WaitForSecondsRealtime(afterRead);
+            }
+            else if (preWait > 0f)
+            {
+                yield return new WaitForSecondsRealtime(preWait);
+            }
+
+            // Optional script-configured [[hesitate]] "写写删删" hesitation beats!
+            ChatMarkupHelper.TryExtractHesitation(lines[i], out string cleanLine, out int hesitateCount, out float hesitateDuration);
+            for (int h = 0; h < hesitateCount; h++)
+            {
+                if (ActiveConversation == targetConv && hudView != null)
+                    hudView.SetPartnerTyping(true, senderName, targetConv.Avatar);
+                yield return new WaitForSecondsRealtime(hesitateDuration);
+
+                if (hudView != null)
+                    hudView.SetPartnerTyping(false);
+                yield return new WaitForSecondsRealtime(hesitateDeletePauseSeconds);
+            }
+
+            if (ActiveConversation == targetConv && hudView != null)
+                hudView.SetPartnerTyping(true, senderName, targetConv.Avatar);
+
+            float duration = ComputeTypingDuration(cleanLine);
+            yield return new WaitForSecondsRealtime(duration);
+
+            if (hudView != null)
+                hudView.SetPartnerTyping(false);
+
+            AppendChatToRecord(targetConv, ChatSenderRole.Partner, senderName, lines[i]);
+            setDelivered(i + 1);
+        }
+
+        activeTypingCoroutine = null;
+        flushPendingTypingAction = null;
+        if (hudView != null) hudView.SetPartnerTyping(false);
+        onComplete?.Invoke();
+    }
+
+    private void FlushAndCancelTyping(bool commitPending = true)
+    {
+        if (activeTypingCoroutine != null)
+        {
+            StopCoroutine(activeTypingCoroutine);
+            activeTypingCoroutine = null;
+        }
+
+        if (hudView != null)
+            hudView.SetPartnerTyping(false);
+
+        Action pending = flushPendingTypingAction;
+        flushPendingTypingAction = null;
+        if (commitPending)
+            pending?.Invoke();
     }
 
     private void ResetInteractionSelection()

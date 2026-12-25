@@ -80,6 +80,10 @@ public class StageConfigSO : ScriptableObject
     [Header("阶段信息")]
     public string stageId = "stage_01";
     public string stageTitle = "第一阶段 · 序章对齐";
+    [Tooltip("可选：本阶段故事起始时刻（如 18:30 / 23:18）")]
+    public string storyStartTime = "";
+    [Tooltip("可选：本阶段故事日期（如 2026/12/26）")]
+    public string storyDate = "";
 
     [Header("进入本阶段时自动载入左侧的初始会话")]
     public List<StageConversationEntry> initialConversations = new List<StageConversationEntry>();

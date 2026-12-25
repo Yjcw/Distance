@@ -15,10 +15,19 @@ MonoBehaviour:
   capsuleSprite: {fileID: 21300000, guid: 427184283cebcc24f964776a2ce8be49, type: 3}
   rangeChipSprite: {fileID: 21300000, guid: c87204c3cad710b4c8fc6b6713ead9aa, type: 3}
   hoverRingSprite: {fileID: 21300000, guid: 2fd2f3d5ffce8be4bb8b037115ca3cdf, type: 3}
+  tokenHexSprite: {fileID: 21300000, guid: 30c5e251be59951499e201ff5ceb1354, type: 3}
+  rangePointerSprite: {fileID: 21300000, guid: b516ac25d904ba149ab66d3be485d3d5, type: 3}
+  effectStripSprite: {fileID: 21300000, guid: 1b4423e3e7ea96e42a6f921a8fd40f2a, type: 3}
+  approachIcon: {fileID: 21300000, guid: 1d4b5a9415beeb44a9fe3390790d62f4, type: 3}
+  retreatIcon: {fileID: 21300000, guid: ed3e2b99be1abd943a4a125f4260cb35, type: 3}
+  resonateIcon: {fileID: 21300000, guid: 4be355c7e6527d542a48278dd92b2a97, type: 3}
+  transformIcon: {fileID: 21300000, guid: e87fc5ea9fd6cf34eb027060703931d3, type: 3}
+  coreDraftIcon: {fileID: 21300000, guid: d6379a79bd3a0604a879e0dbe25b1a68, type: 3}
+  noiseIcon: {fileID: 21300000, guid: f99fca5f288af3b4e8296ef0371b9296, type: 3}
   normalStyle:
     bubbleSprite: {fileID: 21300000, guid: 4356d66536f7e7e45941ec769f2440d9, type: 3}
     bubbleTint: {r: 1, g: 1, b: 1, a: 1}
-    titleTextColor: {r: 0.137, g: 0.169, b: 0.227, a: 1}
+    titleTextColor: {r: 0.086, g: 0.118, b: 0.169, a: 1}
     effectTextColor: {r: 0.298, g: 0.345, b: 0.424, a: 1}
     dividerColor: {r: 0.843, g: 0.878, b: 0.925, a: 0.72}
     tokenBadgeBgColor: {r: 0.231, g: 0.51, b: 0.965, a: 1}
@@ -30,7 +39,7 @@ MonoBehaviour:
   sweetSpotStyle:
     bubbleSprite: {fileID: 21300000, guid: 607d5bc7c7180fa439efd1329fa1ce26, type: 3}
     bubbleTint: {r: 1, g: 1, b: 1, a: 1}
-    titleTextColor: {r: 0.11, g: 0.2, b: 0.165, a: 1}
+    titleTextColor: {r: 0.071, g: 0.145, b: 0.118, a: 1}
     effectTextColor: {r: 0.086, g: 0.533, b: 0.369, a: 1}
     dividerColor: {r: 0.141, g: 0.706, b: 0.494, a: 0.28}
     tokenBadgeBgColor: {r: 0.141, g: 0.706, b: 0.494, a: 1}
@@ -42,7 +51,7 @@ MonoBehaviour:
   backlashStyle:
     bubbleSprite: {fileID: 21300000, guid: 39280be7bb721f84e840667e24726b16, type: 3}
     bubbleTint: {r: 1, g: 1, b: 1, a: 1}
-    titleTextColor: {r: 0.227, g: 0.137, b: 0.145, a: 1}
+    titleTextColor: {r: 0.165, g: 0.086, b: 0.094, a: 1}
     effectTextColor: {r: 0.769, g: 0.22, b: 0.243, a: 1}
     dividerColor: {r: 0.878, g: 0.322, b: 0.341, a: 0.26}
     tokenBadgeBgColor: {r: 0.878, g: 0.322, b: 0.341, a: 1}
@@ -54,7 +63,7 @@ MonoBehaviour:
   hoverStyle:
     bubbleSprite: {fileID: 21300000, guid: 70e7cf6afdfe6b544bcb962dfa972776, type: 3}
     bubbleTint: {r: 1, g: 1, b: 1, a: 1}
-    titleTextColor: {r: 0.118, g: 0.165, b: 0.255, a: 1}
+    titleTextColor: {r: 0.071, g: 0.11, b: 0.18, a: 1}
     effectTextColor: {r: 0.165, g: 0.361, b: 0.698, a: 1}
     dividerColor: {r: 0.231, g: 0.51, b: 0.965, a: 0.26}
     tokenBadgeBgColor: {r: 0.231, g: 0.51, b: 0.965, a: 1}
@@ -66,7 +75,7 @@ MonoBehaviour:
   coreDraftReadyStyle:
     bubbleSprite: {fileID: 21300000, guid: 0aa0e21ec2b611143879b496b94f9b08, type: 3}
     bubbleTint: {r: 1, g: 1, b: 1, a: 1}
-    titleTextColor: {r: 0.255, g: 0.114, b: 0.165, a: 1}
+    titleTextColor: {r: 0.184, g: 0.071, b: 0.114, a: 1}
     effectTextColor: {r: 0.769, g: 0.188, b: 0.376, a: 1}
     dividerColor: {r: 0.91, g: 0.333, b: 0.502, a: 0.28}
     tokenBadgeBgColor: {r: 0.91, g: 0.333, b: 0.502, a: 1}
@@ -78,7 +87,7 @@ MonoBehaviour:
   noiseStyle:
     bubbleSprite: {fileID: 21300000, guid: 9ff63885ff64e904cb565404d58bafe6, type: 3}
     bubbleTint: {r: 1, g: 1, b: 1, a: 1}
-    titleTextColor: {r: 0.251, g: 0.278, b: 0.333, a: 1}
+    titleTextColor: {r: 0.184, g: 0.212, b: 0.259, a: 1}
     effectTextColor: {r: 0.408, g: 0.447, b: 0.51, a: 1}
     dividerColor: {r: 0.604, g: 0.643, b: 0.71, a: 0.35}
     tokenBadgeBgColor: {r: 0.494, g: 0.533, b: 0.604, a: 1}

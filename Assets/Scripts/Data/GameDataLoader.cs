@@ -217,6 +217,8 @@ public static class GameDataLoader
     {
         public string stageId;
         public string stageTitle;
+        public string storyStartTime;
+        public string storyDate;
         public StageConversationDto[] initialConversations;
         public StageRuleDto[] eventRules;
         public string nextStageId;
@@ -242,6 +244,7 @@ public static class GameDataLoader
 
         string baseFolder = GetParentResourceFolder(manifestResourcePath);
         LoadedCampaignData data = new LoadedCampaignData();
+        ExternalLinkRegistry.EnsureDefaultLoaded();
 
         List<MessageDto> rawMessages = new List<MessageDto>();
         List<IntentDto> rawIntents = new List<IntentDto>();
@@ -270,6 +273,8 @@ public static class GameDataLoader
 
             StageDto st = TryLoadJson<StageDto>($"{prefix}/stage");
             if (st != null && !string.IsNullOrWhiteSpace(st.stageId)) rawStages.Add(st);
+
+            ExternalLinkRegistry.RegisterFromResources($"{prefix}/links");
         }
 
         // Pass 2: Build Messages (first standalone, then baseMessageId overrides)
@@ -323,6 +328,8 @@ public static class GameDataLoader
             stage.name = rawStages[i].stageId;
             stage.stageId = rawStages[i].stageId;
             stage.stageTitle = rawStages[i].stageTitle;
+            stage.storyStartTime = rawStages[i].storyStartTime;
+            stage.storyDate = rawStages[i].storyDate;
             data.Stages[stage.stageId] = stage;
         }
 
