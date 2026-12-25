@@ -42,10 +42,3 @@ public enum DistanceFitState
     Backlash,  // 越界反噬（说早了或太生分）
     Locked     // 条件未满足，暂不可发送
 }
-
-/// <summary>界面视图模式</summary>
-public enum VisualMode
-{
-    Whitebox,
-    ChatWindow
-}

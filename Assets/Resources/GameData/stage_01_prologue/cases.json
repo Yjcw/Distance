@@ -1,0 +1,31 @@
+{
+  "cases": [
+    {
+      "caseId": "case_xiaolin",
+      "caseTitle": "序章 · 解开友谊心结",
+      "contactName": "测试联系人 · 小林",
+      "isTrainingStage": true,
+      "briefingText": "目标：把小林的心防降至 0 并踏入距离 0，自动检索并发送 0 Token 核心真心草稿。",
+      "openingPartnerMessage": "",
+      "maxDistance": 4,
+      "minLockedDistance": 1,
+      "initialDistance": 3,
+      "maxBarrier": 12,
+      "maxStability": 15,
+      "tokensPerTurn": 3,
+      "handDrawCount": 4,
+      "maxContextTurns": 8,
+      "starterMessages": [
+        { "messageId": "s1_approach", "count": 3 },
+        { "messageId": "s1_retreat", "count": 2 },
+        { "messageId": "s1_resonate", "count": 2 },
+        { "messageId": "s1_core_draft", "count": 1 }
+      ],
+      "extraMessageIds": [],
+      "intentLoopIds": [
+        "s1_intent_cold_wall",
+        "s1_intent_close_spike"
+      ]
+    }
+  ]
+}

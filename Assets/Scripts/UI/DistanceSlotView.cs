@@ -27,8 +27,6 @@ public class DistanceSlotView : MonoBehaviour
     [SerializeField] private GameObject lockIconRoot;
     [SerializeField] private RectTransform previewPinRect;
 
-    private static Font fallbackOsFont;
-
     private bool animPreview;
     private bool animDanger;
     private bool animCurrent;
@@ -46,44 +44,9 @@ public class DistanceSlotView : MonoBehaviour
     private static readonly Color ColorCoreNum = new Color(0.839f, 0.188f, 0.384f, 1f);
     private static readonly Color ColorDangerNum = new Color(0.769f, 0.157f, 0.180f, 1f);
 
-    public void SetupCompactSlotReferences(
-        Sprite spNormal,
-        Sprite spLocked,
-        Sprite spZeroUnlocked,
-        Sprite spDanger,
-        Sprite spCurrent,
-        Sprite spPreviewRing,
-        Sprite spBadgeCapsule,
-        RectTransform visual,
-        Image bg,
-        Image previewRing,
-        Text indexLabel,
-        Image badgeBg,
-        Text badgeLabel,
-        GameObject lockIcon,
-        RectTransform previewPin)
+    public void ApplyDefaultFont()
     {
-        normalSprite = spNormal;
-        lockedSprite = spLocked;
-        zeroUnlockedSprite = spZeroUnlocked;
-        dangerSprite = spDanger;
-        currentSprite = spCurrent;
-        previewRingSprite = spPreviewRing;
-        badgeCapsuleSprite = spBadgeCapsule;
-        visualRoot = visual;
-        backgroundImage = bg;
-        previewRingImage = previewRing;
-        indexText = indexLabel;
-        badgeBgImage = badgeBg;
-        badgeText = badgeLabel;
-        lockIconRoot = lockIcon;
-        previewPinRect = previewPin;
-        if (previewPinRect != null) basePreviewPinPos = previewPinRect.anchoredPosition;
-    }
-
-    public void ApplyTheme(UIThemeSO theme)
-    {
-        Font font = ResolveFont(theme);
+        Font font = UIFontHelper.ResolveDefaultFont();
         if (indexText != null) indexText.font = font;
         if (badgeText != null) badgeText.font = font;
     }
@@ -93,10 +56,9 @@ public class DistanceSlotView : MonoBehaviour
         bool isLocked,
         bool isCurrent,
         bool isDanger,
-        bool isPreviewTarget,
-        UIThemeSO theme)
+        bool isPreviewTarget)
     {
-        ApplyTheme(theme);
+        ApplyDefaultFont();
 
         animPreview = isPreviewTarget;
         animDanger = !isLocked && isDanger;
@@ -249,17 +211,5 @@ public class DistanceSlotView : MonoBehaviour
             badgeText.text = label;
             badgeText.color = textColor;
         }
-    }
-
-    private static Font ResolveFont(UIThemeSO theme)
-    {
-        if (theme != null) return theme.ResolveFont();
-        if (fallbackOsFont == null)
-        {
-            fallbackOsFont = Font.CreateDynamicFontFromOSFont(
-                new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial" },
-                24);
-        }
-        return fallbackOsFont;
     }
 }

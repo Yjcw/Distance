@@ -1,0 +1,30 @@
+{
+  "intents": [
+    {
+      "id": "s2_intent_silent_sigh",
+      "displayName": "深夜叹气 · 塞入顾虑",
+      "description": "在远距离 4~5 触发：心防 +3，并往弃置池塞入 1 条「敷衍与顾虑」杂讯",
+      "dangerZone": { "kind": "FromFarEdge", "valueA": 2 },
+      "onHitEffects": [
+        { "type": "ModifyBarrier", "amount": 3 },
+        { "type": "InjectMessageToDiscard", "targetMessageId": "s2_mom_noise", "amount": 1 }
+      ],
+      "onMissEffects": [],
+      "hitReplyLine": "算了，你也忙，妈不打扰你了……",
+      "missReplyLine": "（你及时回应了她的关心，没有让她独自失落）"
+    },
+    {
+      "id": "s2_intent_worry_burst",
+      "displayName": "过度担忧 · 情绪施压",
+      "description": "在距离 1~2 触发：稳定度 -3，并推远 2 格",
+      "dangerZone": { "kind": "AbsoluteRange", "valueA": 1, "valueB": 2 },
+      "onHitEffects": [
+        { "type": "ModifyStability", "amount": -3 },
+        { "type": "ModifyDistance", "amount": 2 }
+      ],
+      "onMissEffects": [],
+      "hitReplyLine": "每次问你都说挺好的，真有事你从来都不肯跟家里说！",
+      "missReplyLine": "（你留出了一点缓冲空间，避开了情绪正面碰撞）"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: f2dbd4a4a7a643c4eb85e02f08d2b8e7
+guid: 5810392d7b83ecb4da4342b9df12d711
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -8686534483662358450
-    second: UI_Icon_Token_0
+      213: -6874507187373604890
+    second: UI_Pile_Chip_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -52,7 +52,7 @@ TextureImporter:
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
   spritePixelsToUnits: 100
-  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteBorder: {x: 22, y: 22, z: 22, w: 22}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
   alphaIsTransparency: 1
@@ -100,13 +100,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: UI_Icon_Token_0
+      name: UI_Pile_Chip_0
       rect:
         serializedVersion: 2
-        x: 3
-        y: 2
-        width: 34
-        height: 36
+        x: 0
+        y: 0
+        width: 128
+        height: 64
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -115,8 +115,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: e48bf1c09ea337780800000000000000
-      internalID: -8686534483662358450
+      spriteID: 6eff9b2c228d890a0800000000000000
+      internalID: -6874507187373604890
       vertices: []
       indices: 
       edges: []
@@ -135,7 +135,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      UI_Icon_Token_0: -8686534483662358450
+      UI_Pile_Chip_0: -6874507187373604890
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

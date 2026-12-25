@@ -1,0 +1,74 @@
+{
+  "stageId": "stage_01_prologue",
+  "stageTitle": "第一阶段 · 序章对齐",
+  "nextStageId": "stage_02_latenight",
+  "initialConversations": [
+    {
+      "conversationId": "client_chenguang",
+      "contactName": "委托人 · 晨光",
+      "initialMode": "StoryChat",
+      "storyId": "story_s1_client_brief",
+      "markUnreadOnAppear": true
+    },
+    {
+      "conversationId": "sys_memo",
+      "contactName": "系统备忘录",
+      "initialMode": "ReadOnly",
+      "storyId": "story_s1_sys_memo",
+      "readOnlyHint": "系统备忘录为只读通知 · 无法在此回复",
+      "markUnreadOnAppear": false
+    }
+  ],
+  "eventRules": [
+    {
+      "ruleName": "委托确认后：延迟弹出小林对话（先轻聊再原地切对战）",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "client_chenguang",
+      "triggerFlag": "briefing_done",
+      "triggerOnce": true,
+      "delaySeconds": 0.9,
+      "actions": [
+        {
+          "actionType": "PopConversation",
+          "conversationEntry": {
+            "conversationId": "case_xiaolin",
+            "contactName": "测试联系人 · 小林",
+            "initialMode": "StoryChat",
+            "storyId": "story_s1_xiaolin_intro",
+            "battleCaseId": "case_xiaolin",
+            "markUnreadOnAppear": true
+          }
+        }
+      ]
+    },
+    {
+      "ruleName": "小林对战胜利：归档为只读并留下释然尾声",
+      "triggerType": "OnBattleWon",
+      "triggerConversationId": "case_xiaolin",
+      "triggerOnce": true,
+      "delaySeconds": 0.15,
+      "actions": [
+        {
+          "actionType": "SwitchConversationMode",
+          "targetConversationId": "case_xiaolin",
+          "targetMode": "ReadOnly",
+          "targetReadOnlyHint": "本次会话已达成理解 · 可随时回顾历史聊天记录",
+          "messageText": "谢谢你愿意这样耐心听我说完……心里轻松多了。"
+        }
+      ]
+    },
+    {
+      "ruleName": "小林对战胜利：推进至第二阶段",
+      "triggerType": "OnBattleWon",
+      "triggerConversationId": "case_xiaolin",
+      "triggerOnce": true,
+      "delaySeconds": 1.1,
+      "actions": [
+        {
+          "actionType": "AdvanceToNextStage",
+          "overrideNextStageId": "stage_02_latenight"
+        }
+      ]
+    }
+  ]
+}

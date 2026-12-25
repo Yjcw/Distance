@@ -18,6 +18,16 @@ public class SessionCaseSO : ScriptableObject
     public bool isTrainingStage;
     [TextArea(2, 4)] public string briefingText;
 
+    [Header("联系人与左侧会话列表展示")]
+    [Tooltip("左侧会话栏与顶栏显示的联系人昵称（留空则自动使用 caseTitle）")]
+    public string contactName;
+    [Tooltip("联系人专属头像（留空则使用默认对方头像）")]
+    public Sprite contactAvatar;
+    [Tooltip("该会话首次出现在左侧列表时，对方发出的首条来信（可选）")]
+    [TextArea(1, 3)] public string openingPartnerMessage;
+
+    public string DisplayContactName => string.IsNullOrWhiteSpace(contactName) ? caseTitle : contactName;
+
     [Header("距离轨道与心防设置")]
     [Min(2)] public int maxDistance = 4;
     [Min(1)] public int minLockedDistance = 1;

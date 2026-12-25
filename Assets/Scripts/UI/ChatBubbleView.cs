@@ -37,53 +37,15 @@ public class ChatBubbleView : MonoBehaviour
     [Header("排版参数")]
     [SerializeField] private float maxBubbleTextWidth = 620f;
 
-    private static Font fallbackOsFont;
-
     private static readonly Color PartnerTextColor = new Color(0.137f, 0.169f, 0.227f, 1f);
     private static readonly Color AgentTextColor = new Color(0.110f, 0.165f, 0.259f, 1f);
     private static readonly Color SystemTextColor = new Color(0.369f, 0.412f, 0.486f, 1f);
     private static readonly Color PartnerSenderColor = new Color(0.455f, 0.494f, 0.565f, 1f);
     private static readonly Color AgentSenderColor = new Color(0.231f, 0.510f, 0.965f, 1f);
 
-    public void SetupBubbleViewReferences(
-        Sprite spPartnerBubble,
-        Sprite spAgentBubble,
-        Sprite spSystemBubble,
-        Sprite spPartnerAvatar,
-        Sprite spAgentAvatar,
-        HorizontalLayoutGroup row,
-        GameObject leftAvRoot,
-        Image leftAvImg,
-        GameObject rightAvRoot,
-        Image rightAvImg,
-        VerticalLayoutGroup msgCol,
-        Text senderLbl,
-        Image bubbleBg,
-        VerticalLayoutGroup innerPad,
-        Text bodyLbl,
-        LayoutElement bodyLe)
+    public void Bind(ChatSenderRole role, string senderName, string content)
     {
-        partnerBubbleSprite = spPartnerBubble;
-        agentBubbleSprite = spAgentBubble;
-        systemBubbleSprite = spSystemBubble;
-        partnerAvatarSprite = spPartnerAvatar;
-        agentAvatarSprite = spAgentAvatar;
-        rowLayout = row;
-        leftAvatarRoot = leftAvRoot;
-        leftAvatarImage = leftAvImg;
-        rightAvatarRoot = rightAvRoot;
-        rightAvatarImage = rightAvImg;
-        messageColumnLayout = msgCol;
-        senderText = senderLbl;
-        bubbleBackground = bubbleBg;
-        bubbleInnerPadding = innerPad;
-        bodyText = bodyLbl;
-        bodyLayoutElement = bodyLe;
-    }
-
-    public void Bind(ChatSenderRole role, string senderName, string content, UIThemeSO theme)
-    {
-        Font font = ResolveFont(theme);
+        Font font = UIFontHelper.ResolveDefaultFont();
 
         bool isPartner = role == ChatSenderRole.Partner;
         bool isAgent = role == ChatSenderRole.Agent;
@@ -183,17 +145,5 @@ public class ChatBubbleView : MonoBehaviour
                 bodyLayoutElement.preferredWidth = naturalWidth > cap ? cap : -1f;
             }
         }
-    }
-
-    private static Font ResolveFont(UIThemeSO theme)
-    {
-        if (theme != null) return theme.ResolveFont();
-        if (fallbackOsFont == null)
-        {
-            fallbackOsFont = Font.CreateDynamicFontFromOSFont(
-                new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial" },
-                24);
-        }
-        return fallbackOsFont;
     }
 }

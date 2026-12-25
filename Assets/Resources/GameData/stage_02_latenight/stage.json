@@ -1,0 +1,63 @@
+{
+  "stageId": "stage_02_latenight",
+  "stageTitle": "第二阶段 · 深夜来信",
+  "nextStageId": "",
+  "initialConversations": [],
+  "eventRules": [
+    {
+      "ruleName": "阶段2开场：委托人发来感谢与提醒",
+      "triggerType": "OnStageStart",
+      "triggerOnce": true,
+      "delaySeconds": 0.4,
+      "actions": [
+        {
+          "actionType": "PushMessage",
+          "targetConversationId": "client_chenguang",
+          "senderName": "委托人 · 晨光",
+          "messageText": "太好了！小林那边终于解开心结了。对了，刚才又收到一条妈妈的深夜来信，辛苦你再帮我看看。"
+        }
+      ]
+    },
+    {
+      "ruleName": "阶段2开场：左侧弹出妈妈深夜来信（5格轨道+杂讯转化）",
+      "triggerType": "OnStageStart",
+      "triggerOnce": true,
+      "delaySeconds": 1.2,
+      "actions": [
+        {
+          "actionType": "PopConversation",
+          "conversationEntry": {
+            "conversationId": "case_mom",
+            "contactName": "深夜来信 · 妈妈",
+            "initialMode": "Battle",
+            "battleCaseId": "case_mom",
+            "openingMessageOverride": "这么晚还没睡吗？今天降温了，突然想问问你最近过得好不好。",
+            "markUnreadOnAppear": true
+          }
+        }
+      ]
+    },
+    {
+      "ruleName": "妈妈对战胜利：归档只读并推送温暖尾声",
+      "triggerType": "OnBattleWon",
+      "triggerConversationId": "case_mom",
+      "triggerOnce": true,
+      "delaySeconds": 0.2,
+      "actions": [
+        {
+          "actionType": "SwitchConversationMode",
+          "targetConversationId": "case_mom",
+          "targetMode": "ReadOnly",
+          "targetReadOnlyHint": "本次深夜沟通已达成理解 · 可随时回顾聊天记录",
+          "messageText": "听到你这么说，妈妈就放心了。早点休息，别太累着自己。"
+        },
+        {
+          "actionType": "PushMessage",
+          "targetConversationId": "client_chenguang",
+          "senderName": "委托人 · 晨光",
+          "messageText": "今晚两场对话都顺利传达了真心，真的非常感谢你！"
+        }
+      ]
+    }
+  ]
+}

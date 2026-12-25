@@ -1,0 +1,29 @@
+{
+  "intents": [
+    {
+      "id": "s1_intent_cold_wall",
+      "displayName": "远距筑墙",
+      "description": "在远距离区域触发：对方觉得生分，心防 +4",
+      "dangerZone": { "kind": "FromFarEdge", "valueA": 2 },
+      "onHitEffects": [
+        { "type": "ModifyBarrier", "amount": 4 }
+      ],
+      "onMissEffects": [],
+      "hitReplyLine": "算了，反正隔这么远也聊不到一块去。",
+      "missReplyLine": "（你及时拉近了距离，对方没有把门关上）"
+    },
+    {
+      "id": "s1_intent_close_spike",
+      "displayName": "贴脸防卫",
+      "description": "在距离 1 触发：靠得太近引发戒备，稳定度 -4 且推远 2 格",
+      "dangerZone": { "kind": "Exact", "valueA": 1 },
+      "onHitEffects": [
+        { "type": "ModifyStability", "amount": -4 },
+        { "type": "ModifyDistance", "amount": 2 }
+      ],
+      "onMissEffects": [],
+      "hitReplyLine": "别靠这么近逼我表态，让我静一静！",
+      "missReplyLine": "（你保持了舒适的分寸，避开了情绪刺伤）"
+    }
+  ]
+}

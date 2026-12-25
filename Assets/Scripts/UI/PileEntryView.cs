@@ -1,56 +1,71 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>消息池查看弹窗中的单条消息行（可独立替换 Prefab 美术）</summary>
+/// <summary>消息池查看弹窗中的单条消息行（匹配桌面聊天风样式，支持对象池复用）</summary>
 public class PileEntryView : MonoBehaviour
 {
-    [SerializeField] private Image backgroundImage;
-    [SerializeField] private Image categoryAccentImage;
-    [SerializeField] private Image tokenBadgeImage;
+    [Header("样式与槽位引用")]
+    [SerializeField] private MessageCardStyleSetSO styleSet;
+    [SerializeField] private Image categoryAccentBar;
+    [SerializeField] private Image categoryPillBg;
+    [SerializeField] private Text categoryLabelText;
+    [SerializeField] private Image tokenBadgeBg;
     [SerializeField] private Text tokenText;
     [SerializeField] private Text titleText;
     [SerializeField] private Text summaryText;
 
-    public void SetupReferences(
-        Image bg,
-        Image accent,
-        Image tokenBadge,
-        Text tokenLabel,
-        Text titleLabel,
-        Text summaryLabel)
-    {
-        backgroundImage = bg;
-        categoryAccentImage = accent;
-        tokenBadgeImage = tokenBadge;
-        tokenText = tokenLabel;
-        titleText = titleLabel;
-        summaryText = summaryLabel;
-    }
+    private static readonly Color DefaultAccent = new Color(0.231f, 0.510f, 0.965f, 1f);
+    private static readonly Color TitleColor = new Color(0.137f, 0.169f, 0.227f, 1f);
+    private static readonly Color SummaryColor = new Color(0.369f, 0.412f, 0.486f, 1f);
 
-    public void Bind(MessageInstance instance, UIThemeSO theme)
+    public void Bind(MessageInstance instance)
     {
         if (instance == null || instance.Data == null) return;
         MessageSO data = instance.Data;
+        Font font = UIFontHelper.ResolveDefaultFont();
 
-        if (tokenText != null) tokenText.text = $"{data.tokenCost}T";
-        if (titleText != null) titleText.text = $"{data.displayName}  ·  {instance.GetAgentLine()}";
-        if (summaryText != null) summaryText.text = string.IsNullOrEmpty(data.effectSummary) ? "无说明" : data.effectSummary;
+        Color catColor = styleSet != null ? styleSet.GetCategoryColor(data.category) : DefaultAccent;
 
-        if (theme == null) return;
-        Font font = theme.ResolveFont();
-        if (backgroundImage != null) backgroundImage.color = theme.panelBackground;
-        if (categoryAccentImage != null) categoryAccentImage.color = theme.GetCategoryColor(data.category);
-        if (tokenBadgeImage != null) tokenBadgeImage.color = theme.tokenBadgeColor;
-        if (tokenText != null) tokenText.font = font;
+        if (categoryAccentBar != null)
+            categoryAccentBar.color = catColor;
+
+        if (categoryPillBg != null)
+            categoryPillBg.color = new Color(catColor.r, catColor.g, catColor.b, 0.14f);
+
+        if (categoryLabelText != null)
+        {
+            categoryLabelText.font = font;
+            categoryLabelText.text = MessageCardStyleSetSO.GetCategoryLabel(data.category);
+            categoryLabelText.color = catColor;
+        }
+
+        if (tokenBadgeBg != null)
+            tokenBadgeBg.color = catColor;
+
+        if (tokenText != null)
+        {
+            tokenText.font = font;
+            tokenText.text = $"{data.tokenCost}T";
+            tokenText.color = Color.white;
+        }
+
         if (titleText != null)
         {
             titleText.font = font;
-            titleText.color = theme.primaryText;
+            string line = instance.GetAgentLine();
+            titleText.text = string.IsNullOrEmpty(line)
+                ? data.displayName
+                : $"{data.displayName}  ·  “{line}”";
+            titleText.color = TitleColor;
         }
+
         if (summaryText != null)
         {
             summaryText.font = font;
-            summaryText.color = theme.secondaryText;
+            string summary = string.IsNullOrEmpty(data.effectSummary) ? "无附加说明" : data.effectSummary;
+            if (data.exhaustOnSend) summary += "  ·  发送后移出本局";
+            summaryText.text = summary;
+            summaryText.color = SummaryColor;
         }
     }
 }

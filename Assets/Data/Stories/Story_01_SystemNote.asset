@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 98203d3fe94628844af16c4680ca102d, type: 3}
+  m_Name: Story_01_SystemNote
+  m_EditorClassIdentifier: 
+  storyId: sys_memo
+  defaultContactName: "\u7CFB\u7EDF\u5907\u5FD8\u5F55"
+  defaultContactAvatar: {fileID: 0}
+  entryNodeId: start
+  nodes:
+  - nodeId: start
+    partnerLines:
+    - "\u6B22\u8FCE\u63A5\u5165\u300C\u5FC3\u8DDD\u300DAI \u6C9F\u901A\u8F85\u52A9\u7EC8\u7AEF\u3002"
+    - "\u5E76\u975E\u6240\u6709\u5BF9\u8BDD\u90FD\u9700\u8981\u5F00\u542F\u5FC3\u7406\u8DDD\u79BB\u8C03\u8282\uFF1A\u8BF7\u5148\u67E5\u770B\u59D4\u6258\u4EBA\u300C\u6668\u5149\u300D\u53D1\u6765\u7684\u7B80\u62A5\uFF0C\u4E86\u89E3\u4ECA\u5929\u7684\u534F\u52A9\u5BF9\u8C61\u3002"
+    replyOptions: []
+    onEnterFlag: 
+    readOnlyHintWhenNoOptions: "\u7CFB\u7EDF\u5907\u5FD8\u5F55\u4E3A\u53EA\u8BFB\u901A\u77E5
+      \xB7 \u65E0\u6CD5\u5728\u6B64\u56DE\u590D"

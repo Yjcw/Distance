@@ -1,0 +1,34 @@
+{
+  "cases": [
+    {
+      "caseId": "case_mom",
+      "caseTitle": "深夜来信 · 读懂牵挂",
+      "contactName": "深夜来信 · 妈妈",
+      "isTrainingStage": false,
+      "briefingText": "5 格心理距离轨道：妈妈的叹气会在远距离塞入「杂讯」，可用「读懂唠叨背后的爱」将其转化为强力破防！",
+      "openingPartnerMessage": "这么晚还没睡吗？今天降温了，突然想问问你最近过得好不好。",
+      "maxDistance": 5,
+      "minLockedDistance": 1,
+      "initialDistance": 4,
+      "maxBarrier": 16,
+      "maxStability": 15,
+      "tokensPerTurn": 3,
+      "handDrawCount": 4,
+      "maxContextTurns": 10,
+      "starterMessages": [
+        { "messageId": "s2_mom_reassure", "count": 3 },
+        { "messageId": "s2_mom_change_topic", "count": 2 },
+        { "messageId": "s2_mom_empathy", "count": 2 },
+        { "messageId": "s2_mom_transform", "count": 1 },
+        { "messageId": "s2_mom_core_draft", "count": 1 }
+      ],
+      "extraMessageIds": [
+        "s2_mom_noise"
+      ],
+      "intentLoopIds": [
+        "s2_intent_silent_sigh",
+        "s2_intent_worry_burst"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "stories": [
+    {
+      "storyId": "story_s1_sys_memo",
+      "defaultContactName": "系统备忘录",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "欢迎接入「心距」AI 沟通辅助终端。",
+            "并非所有对话都需要开启心理距离调节：请先查看委托人「晨光」发来的简报，了解今天的协助对象。"
+          ],
+          "replyOptions": [],
+          "readOnlyHintWhenNoOptions": "系统备忘录为只读通知 · 无法在此回复"
+        }
+      ]
+    },
+    {
+      "storyId": "story_s1_client_brief",
+      "defaultContactName": "委托人 · 晨光",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "你好，我是晨光。谢谢你愿意作为我的沟通协助 Agent。",
+            "今天有两位对我很重要的人，我一直不知道怎么好好跟他们开口……能先帮我留意一下小林的消息吗？"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "交给我吧，我先帮你理清沟通节奏。",
+              "nextNodeId": "ready"
+            },
+            {
+              "replyText": "没问题，你最想向他传达什么心意？",
+              "nextNodeId": "intent"
+            }
+          ]
+        },
+        {
+          "nodeId": "intent",
+          "partnerLines": [
+            "其实我从来没怪过他，只是之前太急着讲道理，反而把彼此推远了。",
+            "我已经把协助窗口接入聊天列表了，他应该很快就会发消息过来。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "明白了，我会留意左侧的新消息提示。",
+              "nextNodeId": "",
+              "emitFlag": "briefing_done",
+              "postReplyReadOnlyHint": "委托已确认 · 请留意左侧即将弹出的联系人消息"
+            }
+          ]
+        },
+        {
+          "nodeId": "ready",
+          "partnerLines": [
+            "太感谢了！我刚把你的协助模式接进来了，他应该很快就会发消息过来。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "收到，我会留意左侧的新消息提示。",
+              "nextNodeId": "",
+              "emitFlag": "briefing_done",
+              "postReplyReadOnlyHint": "委托已确认 · 请留意左侧即将弹出的联系人消息"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "storyId": "story_s1_xiaolin_intro",
+      "defaultContactName": "测试联系人 · 小林",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "在吗？关于上次那件事……我其实一直觉得你挺生气的。",
+            "如果你还是准备像上次那样急着讲道理，那今天还是别聊了吧。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "别急，我先放慢语气，认真听听你的想法。",
+              "enterBattleCaseId": "case_xiaolin"
+            },
+            {
+              "replyText": "先稳定气氛，一步步拉近心理距离。",
+              "enterBattleCaseId": "case_xiaolin"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "messages": [
+    {
+      "id": "s1_approach",
+      "displayName": "放慢语气试探",
+      "category": "Approach",
+      "tokenCost": 1,
+      "effectSummary": "全距离：心防 -2，拉近 1 格",
+      "playableZone": { "kind": "Any" },
+      "sweetSpotZone": { "kind": "Any" },
+      "backlashZone": { "kind": "None" },
+      "sweetSpotEffects": [
+        { "type": "ModifyBarrier", "amount": -2 },
+        { "type": "ModifyDistance", "amount": -1 }
+      ],
+      "normalEffects": [],
+      "backlashEffects": [],
+      "agentLines": [
+        "最近还好吗？之前的事我一直在想。",
+        "我不是来追究对错的，只是想听听你的感受。"
+      ],
+      "partnerSweetReply": "嗯……如果你不是来指责我的，那我可以听听看。",
+      "partnerNormalReply": "还行吧。",
+      "partnerBacklashReply": "现在说这些有什么用？"
+    },
+    {
+      "id": "s1_retreat",
+      "displayName": "给彼此留白",
+      "category": "Retreat",
+      "tokenCost": 1,
+      "effectSummary": "全距离：退远 1 格，抽 1 条消息（躲避近距刺伤）",
+      "playableZone": { "kind": "Any" },
+      "sweetSpotZone": { "kind": "None" },
+      "backlashZone": { "kind": "None" },
+      "sweetSpotEffects": [],
+      "normalEffects": [
+        { "type": "ModifyDistance", "amount": 1 },
+        { "type": "DrawMessages", "amount": 1 }
+      ],
+      "backlashEffects": [],
+      "agentLines": [
+        "不用急着回答，等你觉得舒服一点再说也可以。",
+        "我们先聊点别的，缓一缓气氛吧。"
+      ],
+      "partnerSweetReply": "",
+      "partnerNormalReply": "……好，谢谢你没继续逼问。",
+      "partnerBacklashReply": ""
+    },
+    {
+      "id": "s1_resonate",
+      "displayName": "坦诚致歉共鸣",
+      "category": "Resonate",
+      "tokenCost": 2,
+      "effectSummary": "距离 1~2 最佳契合（心防 -6）；远距离越界反噬（稳定度 -2，退远 1 格）",
+      "playableZone": { "kind": "Any" },
+      "sweetSpotZone": { "kind": "AbsoluteRange", "valueA": 1, "valueB": 2 },
+      "backlashZone": { "kind": "FromFarEdge", "valueA": 2 },
+      "sweetSpotEffects": [
+        { "type": "ModifyBarrier", "amount": -6 },
+        { "type": "ModifyDistance", "amount": -1 }
+      ],
+      "normalEffects": [
+        { "type": "ModifyBarrier", "amount": -3 }
+      ],
+      "backlashEffects": [
+        { "type": "ModifyStability", "amount": -2 },
+        { "type": "ModifyDistance", "amount": 1 }
+      ],
+      "agentLines": [
+        "那天我太急着讲道理，反而忽略了你其实也很委屈。"
+      ],
+      "partnerSweetReply": "……你终于肯承认那天语气太冲了。其实我也不是故意发脾气的。",
+      "partnerNormalReply": "嗯，我知道了。",
+      "partnerBacklashReply": "隔这么远突然讲这些，听起来像在敷衍我。"
+    },
+    {
+      "id": "s1_core_draft",
+      "displayName": "未发送的真心 · 给小林",
+      "category": "CoreDraft",
+      "tokenCost": 0,
+      "effectSummary": "0 Token · 心防归零且进入距离 0 时自动上手，发出即达成理解",
+      "playableZone": { "kind": "ZeroOnly" },
+      "sweetSpotZone": { "kind": "ZeroOnly" },
+      "backlashZone": { "kind": "None" },
+      "sweetSpotEffects": [
+        { "type": "TriggerSessionComplete" }
+      ],
+      "normalEffects": [],
+      "backlashEffects": [],
+      "requiresZeroBarrier": true,
+      "autoRetrieveWhenReady": true,
+      "agentLines": [
+        "其实一直想告诉你：我从来没怪过你，我真的很珍惜我们这段友谊。"
+      ],
+      "partnerSweetReply": "……谢谢你愿意把这句话说出来。我也一样，改天一起吃顿饭吧。",
+      "partnerNormalReply": "",
+      "partnerBacklashReply": ""
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 03901cf8fdb3c5247a5b5ada4e76cc8e
+guid: 3a7355b34d7d2c845b7c0fc3cf7b0776
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -4798877269466579275
-    second: UI_Marker_PreviewArrow_0
+      213: 4949981660605797227
+    second: UI_Popup_EntryRow_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -52,7 +52,7 @@ TextureImporter:
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
   spritePixelsToUnits: 100
-  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteBorder: {x: 20, y: 20, z: 20, w: 20}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
   alphaIsTransparency: 1
@@ -100,13 +100,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: UI_Marker_PreviewArrow_0
+      name: UI_Popup_EntryRow_0
       rect:
         serializedVersion: 2
-        x: 4
-        y: 5
-        width: 28
-        height: 25
+        x: 0
+        y: 0
+        width: 128
+        height: 96
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -115,8 +115,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 5be7fb88c86f66db0800000000000000
-      internalID: -4798877269466579275
+      spriteID: b635b1d181ed1b440800000000000000
+      internalID: 4949981660605797227
       vertices: []
       indices: 
       edges: []
@@ -135,7 +135,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      UI_Marker_PreviewArrow_0: -4798877269466579275
+      UI_Popup_EntryRow_0: 4949981660605797227
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

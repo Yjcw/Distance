@@ -69,22 +69,22 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     private int boundHandIndex = -1;
     private bool isInteractable;
     private bool isHovering;
+    private bool isSelected;
     private MessageInstance boundInstance;
     private DistanceFitState boundFitState = DistanceFitState.Normal;
     private bool boundCanAfford = true;
     private int boundCurrentDistance = 2;
     private int boundMaxDistance = 4;
     private int boundCurrentBarrier = 10;
-    private UIThemeSO boundTheme;
     private MessageCardVisualState baseVisualState = MessageCardVisualState.Normal;
-
-    private static Font fallbackOsFont;
 
     public event Action<int> Clicked;
     public event Action<int, bool> HoverChanged;
 
+    public bool IsSelected => isSelected;
+
     public MessageCardVisualState CurrentVisualState =>
-        isHovering && isInteractable && baseVisualState == MessageCardVisualState.Normal
+        (isSelected || isHovering) && isInteractable && baseVisualState == MessageCardVisualState.Normal
             ? MessageCardVisualState.Hover
             : baseVisualState;
 
@@ -92,6 +92,13 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     {
         if (button != null)
             button.onClick.AddListener(HandleClick);
+    }
+
+    private void OnDisable()
+    {
+        isHovering = false;
+        isSelected = false;
+        ResetVisualTransform();
     }
 
     private void OnDestroy()
@@ -129,68 +136,12 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
                 previewStateOverride,
                 previewCurrentDistance,
                 previewMaxDistance,
-                previewCurrentBarrier,
-                null);
+                previewCurrentBarrier);
         }
         else
         {
-            Bind(0, fakeInstance, fit, canAfford, previewCurrentDistance, previewMaxDistance, previewCurrentBarrier, null);
+            Bind(0, fakeInstance, fit, canAfford, previewCurrentDistance, previewMaxDistance, previewCurrentBarrier);
         }
-    }
-
-    public void SetupBubbleReferences(
-        MessageCardStyleSetSO styles,
-        Button btn,
-        RectTransform visual,
-        CanvasGroup group,
-        Image frame,
-        Image hoverRing,
-        Image divider,
-        Image categoryBg,
-        Text categoryTxt,
-        GameObject exhaustRoot,
-        Image exhaustBg,
-        Text exhaustTxt,
-        Image icon,
-        Image tokenBg,
-        Text tokenTxt,
-        Text titleTxt,
-        Text summaryTxt,
-        RangeChipSlot[] chips,
-        Image fitBg,
-        Text fitTxt)
-    {
-        styleSet = styles;
-        button = btn;
-        visualRoot = visual;
-        canvasGroup = group;
-        frameImage = frame;
-        hoverRingImage = hoverRing;
-        dividerImage = divider;
-        categoryAccentImage = categoryBg;
-        categoryLabelText = categoryTxt;
-        exhaustBadgeRoot = exhaustRoot;
-        exhaustBadgeImage = exhaustBg;
-        exhaustBadgeText = exhaustTxt;
-        iconImage = icon;
-        tokenBadgeImage = tokenBg;
-        tokenCostText = tokenTxt;
-        titleText = titleTxt;
-        summaryText = summaryTxt;
-        rangeChipSlots = chips;
-        fitBadgeImage = fitBg;
-        fitBadgeText = fitTxt;
-    }
-
-    /// <summary>向后兼容旧版 5 参签名</summary>
-    public void Bind(
-        int handIndex,
-        MessageInstance instance,
-        DistanceFitState fitState,
-        bool canAfford,
-        UIThemeSO theme)
-    {
-        Bind(handIndex, instance, fitState, canAfford, 2, 4, 1, theme);
     }
 
     /// <summary>完整绑定：依据具体消息内容、当前心理距离、轨道长度与心防状态自动刷新全部卡面元素</summary>
@@ -201,8 +152,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         bool canAfford,
         int currentDistance,
         int maxDistance,
-        int currentBarrier,
-        UIThemeSO theme)
+        int currentBarrier)
     {
         boundHandIndex = handIndex;
         boundInstance = instance;
@@ -211,8 +161,8 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         boundCurrentDistance = currentDistance;
         boundMaxDistance = Mathf.Clamp(maxDistance, 1, 6);
         boundCurrentBarrier = currentBarrier;
-        boundTheme = theme;
         isHovering = false;
+        isSelected = false;
 
         ResetVisualTransform();
         if (instance == null || instance.Data == null) return;
@@ -221,7 +171,16 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         if (button != null) button.interactable = isInteractable;
 
         baseVisualState = ResolveVisualState(instance.Data, fitState, canAfford);
-        RenderCardContent(instance, fitState, baseVisualState, currentDistance, boundMaxDistance, currentBarrier, theme, showHoverOverlay: false);
+        RenderCardContent(instance, fitState, baseVisualState, currentDistance, boundMaxDistance, currentBarrier, showHoverOverlay: false);
+    }
+
+    /// <summary>切换当前卡片的选中待发状态（选中后保持抬起与蓝光高亮，等待点击发送按钮）</summary>
+    public void SetSelected(bool selected)
+    {
+        bool next = selected && isInteractable;
+        if (isSelected == next) return;
+        isSelected = next;
+        RefreshInteractiveVisuals();
     }
 
     /// <summary>供预览/展示板直接强制渲染 8 种变种之一</summary>
@@ -230,14 +189,12 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         MessageCardVisualState visualState,
         int currentDistance,
         int maxDistance,
-        int currentBarrier,
-        UIThemeSO theme)
+        int currentBarrier)
     {
         boundInstance = instance;
         boundCurrentDistance = currentDistance;
         boundMaxDistance = Mathf.Clamp(maxDistance, 1, 6);
         boundCurrentBarrier = currentBarrier;
-        boundTheme = theme;
         baseVisualState = visualState;
         isInteractable = visualState != MessageCardVisualState.Locked && visualState != MessageCardVisualState.InsufficientTokens;
         isHovering = visualState == MessageCardVisualState.Hover;
@@ -252,7 +209,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         }
 
         if (button != null) button.interactable = isInteractable;
-        RenderCardContent(instance, effectiveFit, visualState, currentDistance, boundMaxDistance, currentBarrier, theme, showHoverOverlay: visualState == MessageCardVisualState.Hover);
+        RenderCardContent(instance, effectiveFit, visualState, currentDistance, boundMaxDistance, currentBarrier, showHoverOverlay: visualState == MessageCardVisualState.Hover);
 
         if (visualRoot != null)
         {
@@ -280,12 +237,11 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         int currentDistance,
         int maxDistance,
         int currentBarrier,
-        UIThemeSO theme,
         bool showHoverOverlay)
     {
         if (instance == null || instance.Data == null) return;
         MessageSO data = instance.Data;
-        Font font = ResolveFont(theme);
+        Font font = UIFontHelper.ResolveDefaultFont();
 
         MessageCardVariantStyle style = styleSet != null
             ? styleSet.GetStyle(visualState)
@@ -307,7 +263,9 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
         if (hoverRingImage != null)
         {
-            bool showRing = showHoverOverlay && styleSet != null && styleSet.hoverRingSprite != null && visualState != MessageCardVisualState.Hover;
+            bool showRing = (isSelected || (showHoverOverlay && visualState != MessageCardVisualState.Hover))
+                && styleSet != null
+                && styleSet.hoverRingSprite != null;
             hoverRingImage.gameObject.SetActive(showRing);
             if (showRing)
             {
@@ -322,7 +280,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         // 2. Category pill + optional Exhaust pill + optional Icon
         Color catColor = styleSet != null
             ? styleSet.GetCategoryColor(data.category)
-            : (theme != null ? theme.GetCategoryColor(data.category) : new Color(0.231f, 0.510f, 0.965f, 1f));
+            : new Color(0.231f, 0.510f, 0.965f, 1f);
 
         if (visualState == MessageCardVisualState.Locked)
             catColor = new Color(0.549f, 0.580f, 0.635f, 1f);
@@ -426,7 +384,10 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         if (fitBadgeText != null)
         {
             fitBadgeText.font = font;
-            fitBadgeText.text = ResolveStatusLabel(data, visualState, currentBarrier, style.defaultStatusLabel);
+            string statusLabel = ResolveStatusLabel(data, visualState, currentBarrier, style.defaultStatusLabel);
+            if (isSelected && baseVisualState == MessageCardVisualState.Normal)
+                statusLabel = "已选中 · 点发送";
+            fitBadgeText.text = statusLabel;
             fitBadgeText.color = style.fitBadgeTextColor;
         }
     }
@@ -596,18 +557,6 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         return sb.ToString();
     }
 
-    private static Font ResolveFont(UIThemeSO theme)
-    {
-        if (theme != null) return theme.ResolveFont();
-        if (fallbackOsFont == null)
-        {
-            fallbackOsFont = Font.CreateDynamicFontFromOSFont(
-                new[] { "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial" },
-                24);
-        }
-        return fallbackOsFont;
-    }
-
     private static MessageCardVariantStyle BuildFallbackStyle(MessageCardVisualState state)
     {
         return new MessageCardVariantStyle
@@ -634,22 +583,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     public void OnPointerEnter(PointerEventData eventData)
     {
         isHovering = true;
-        if (isInteractable)
-        {
-            if (visualRoot != null)
-            {
-                visualRoot.anchoredPosition = new Vector2(0f, hoverLiftY);
-                visualRoot.localScale = Vector3.one * hoverScale;
-            }
-
-            if (boundInstance != null)
-            {
-                MessageCardVisualState hoverVisual = baseVisualState == MessageCardVisualState.Normal
-                    ? MessageCardVisualState.Hover
-                    : baseVisualState;
-                RenderCardContent(boundInstance, boundFitState, hoverVisual, boundCurrentDistance, boundMaxDistance, boundCurrentBarrier, boundTheme, showHoverOverlay: true);
-            }
-        }
+        RefreshInteractiveVisuals();
 
         if (boundHandIndex >= 0)
             HoverChanged?.Invoke(boundHandIndex, true);
@@ -658,15 +592,41 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     public void OnPointerExit(PointerEventData eventData)
     {
         isHovering = false;
-        ResetVisualTransform();
-
-        if (boundInstance != null)
-        {
-            RenderCardContent(boundInstance, boundFitState, baseVisualState, boundCurrentDistance, boundMaxDistance, boundCurrentBarrier, boundTheme, showHoverOverlay: false);
-        }
+        RefreshInteractiveVisuals();
 
         if (boundHandIndex >= 0)
             HoverChanged?.Invoke(boundHandIndex, false);
+    }
+
+    private void RefreshInteractiveVisuals()
+    {
+        bool elevated = isInteractable && (isSelected || isHovering);
+
+        if (visualRoot != null)
+        {
+            if (isSelected && isInteractable)
+            {
+                visualRoot.anchoredPosition = new Vector2(0f, hoverLiftY + 2f);
+                visualRoot.localScale = Vector3.one * (hoverScale + 0.01f);
+            }
+            else if (elevated)
+            {
+                visualRoot.anchoredPosition = new Vector2(0f, hoverLiftY);
+                visualRoot.localScale = Vector3.one * hoverScale;
+            }
+            else
+            {
+                ResetVisualTransform();
+            }
+        }
+
+        if (boundInstance != null)
+        {
+            MessageCardVisualState visual = elevated && baseVisualState == MessageCardVisualState.Normal
+                ? MessageCardVisualState.Hover
+                : baseVisualState;
+            RenderCardContent(boundInstance, boundFitState, visual, boundCurrentDistance, boundMaxDistance, boundCurrentBarrier, showHoverOverlay: elevated);
+        }
     }
 
     private void ResetVisualTransform()

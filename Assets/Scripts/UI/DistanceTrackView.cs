@@ -35,23 +35,7 @@ public class DistanceTrackView : MonoBehaviour
     private static readonly Color BannerCoreBg = new Color(1.000f, 0.933f, 0.957f, 0.98f);
     private static readonly Color BannerCoreText = new Color(0.824f, 0.196f, 0.392f, 1f);
 
-    public void SetupReferences(
-        Transform container,
-        DistanceSlotView prefab,
-        RectTransform agentPin = null,
-        GameObject bannerRoot = null,
-        Image bannerBg = null,
-        Text bannerText = null)
-    {
-        slotContainer = container;
-        slotPrefab = prefab;
-        slidingAgentPin = agentPin;
-        trajectoryBannerRoot = bannerRoot;
-        trajectoryBannerBg = bannerBg;
-        trajectoryBannerText = bannerText;
-    }
-
-    public void EnsureBuilt(int maxDistance, UIThemeSO theme)
+    public void EnsureBuilt(int maxDistance)
     {
         if (maxDistance < 1 || slotContainer == null || slotPrefab == null) return;
         if (builtMaxDistance == maxDistance && spawnedSlots.Count == maxDistance + 1) return;
@@ -66,7 +50,7 @@ public class DistanceTrackView : MonoBehaviour
         {
             DistanceSlotView slot = Instantiate(slotPrefab, slotContainer);
             slot.name = $"Slot_{d}";
-            slot.ApplyTheme(theme);
+            slot.ApplyDefaultFont();
             spawnedSlots.Add(slot);
         }
 
@@ -79,10 +63,9 @@ public class DistanceTrackView : MonoBehaviour
         int maxDistance,
         bool zeroUnlocked,
         PartnerIntentSO currentIntent,
-        int? previewDistance,
-        UIThemeSO theme)
+        int? previewDistance)
     {
-        EnsureBuilt(maxDistance, theme);
+        EnsureBuilt(maxDistance);
 
         trackedCurrentDistance = Mathf.Clamp(currentDistance, 0, Mathf.Max(0, spawnedSlots.Count - 1));
         currentInDanger = !(trackedCurrentDistance == 0 && !zeroUnlocked)
@@ -96,7 +79,7 @@ public class DistanceTrackView : MonoBehaviour
             bool isDanger = !isLocked && currentIntent != null && currentIntent.IsDanger(d, maxDistance);
             bool isPreview = previewDistance.HasValue && previewDistance.Value == d;
 
-            spawnedSlots[d].SetState(d, isLocked, isCurrent, isDanger, isPreview, theme);
+            spawnedSlots[d].SetState(d, isLocked, isCurrent, isDanger, isPreview);
         }
 
         UpdateTrajectoryBanner(trackedCurrentDistance, previewDistance, maxDistance, zeroUnlocked, currentIntent);

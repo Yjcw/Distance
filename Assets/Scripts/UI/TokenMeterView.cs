@@ -26,23 +26,6 @@ public class TokenMeterView : MonoBehaviour
     private static readonly Color TextPreview = new Color(0.800f, 0.502f, 0.055f, 1f);
     private static readonly Color TextInsufficient = new Color(0.839f, 0.251f, 0.275f, 1f);
 
-    public void SetupReferences(
-        Sprite spFilled,
-        Sprite spEmpty,
-        Sprite spPreview,
-        Sprite spInsufficient,
-        Image[] orbs,
-        Text countLabel)
-    {
-        filledOrbSprite = spFilled;
-        emptyOrbSprite = spEmpty;
-        previewSpendOrbSprite = spPreview;
-        insufficientOrbSprite = spInsufficient;
-        orbImages = orbs;
-        countText = countLabel;
-        if (orbs != null) pulsingMask = new bool[orbs.Length];
-    }
-
     public void Refresh(int currentTokens, int maxTokens)
     {
         cachedCurrent = Mathf.Max(0, currentTokens);

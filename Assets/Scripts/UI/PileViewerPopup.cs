@@ -22,6 +22,8 @@ public class PileViewerPopup : MonoBehaviour
     [SerializeField] private Transform contentRoot;
     [SerializeField] private PileEntryView entryPrefab;
 
+    private readonly List<PileEntryView> entryPool = new List<PileEntryView>();
+
     public bool IsVisible => popupRoot != null && popupRoot.activeSelf;
 
     private void Awake()
@@ -31,58 +33,22 @@ public class PileViewerPopup : MonoBehaviour
         Hide();
     }
 
-    public void SetupReferences(
-        GameObject root,
-        Button backdrop,
-        Button closeBtn,
-        Text titleLabel,
-        Text subtitleLabel,
-        Text emptyLabel,
-        ScrollRect scroll,
-        Transform content,
-        PileEntryView prefab)
-    {
-        popupRoot = root;
-        backdropButton = backdrop;
-        closeButton = closeBtn;
-        titleText = titleLabel;
-        subtitleText = subtitleLabel;
-        emptyHintText = emptyLabel;
-        scrollRect = scroll;
-        contentRoot = content;
-        entryPrefab = prefab;
-    }
-
-    public void Show(string title, string subtitle, IReadOnlyList<MessageInstance> items, bool hideTrueOrder, UIThemeSO theme)
+    public void Show(string title, string subtitle, IReadOnlyList<MessageInstance> items, bool hideTrueOrder)
     {
         if (popupRoot == null) return;
 
+        Font font = UIFontHelper.ResolveDefaultFont();
+
         if (titleText != null)
         {
+            titleText.font = font;
             titleText.text = title;
-            if (theme != null)
-            {
-                titleText.font = theme.ResolveFont();
-                titleText.color = theme.primaryText;
-            }
         }
 
         if (subtitleText != null)
         {
+            subtitleText.font = font;
             subtitleText.text = subtitle;
-            if (theme != null)
-            {
-                subtitleText.font = theme.ResolveFont();
-                subtitleText.color = theme.secondaryText;
-            }
-        }
-
-        if (contentRoot != null)
-        {
-            for (int i = contentRoot.childCount - 1; i >= 0; i--)
-            {
-                Destroy(contentRoot.GetChild(i).gameObject);
-            }
         }
 
         List<MessageInstance> displayList = new List<MessageInstance>();
@@ -110,27 +76,48 @@ public class PileViewerPopup : MonoBehaviour
         if (emptyHintText != null)
         {
             emptyHintText.gameObject.SetActive(isEmpty);
-            if (theme != null)
-            {
-                emptyHintText.font = theme.ResolveFont();
-                emptyHintText.color = theme.secondaryText;
-            }
+            emptyHintText.font = font;
         }
 
+        int activeCount = 0;
         if (!isEmpty && contentRoot != null && entryPrefab != null)
         {
             for (int i = 0; i < displayList.Count; i++)
             {
-                PileEntryView entry = Instantiate(entryPrefab, contentRoot);
+                PileEntryView entry = GetOrCreatePooledEntry(i);
+                entry.gameObject.SetActive(true);
+                entry.transform.SetSiblingIndex(i);
                 entry.name = $"PileEntry_{i}_{displayList[i].Data.id}";
-                entry.Bind(displayList[i], theme);
+                entry.Bind(displayList[i]);
+                activeCount++;
             }
+        }
+
+        for (int i = activeCount; i < entryPool.Count; i++)
+        {
+            if (entryPool[i] != null)
+                entryPool[i].gameObject.SetActive(false);
         }
 
         popupRoot.SetActive(true);
         Canvas.ForceUpdateCanvases();
         if (scrollRect != null)
             scrollRect.verticalNormalizedPosition = 1f;
+    }
+
+    private PileEntryView GetOrCreatePooledEntry(int poolIndex)
+    {
+        while (entryPool.Count <= poolIndex)
+        {
+            entryPool.Add(Instantiate(entryPrefab, contentRoot));
+        }
+
+        if (entryPool[poolIndex] == null)
+        {
+            entryPool[poolIndex] = Instantiate(entryPrefab, contentRoot);
+        }
+
+        return entryPool[poolIndex];
     }
 
     public void Hide()
