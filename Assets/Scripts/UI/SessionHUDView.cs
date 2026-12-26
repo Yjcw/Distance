@@ -93,8 +93,19 @@ public class SessionHUDView : MonoBehaviour
     private string cachedHeaderStatusText = string.Empty;
     private Color cachedHeaderStatusColor = new Color(0.369f, 0.412f, 0.486f, 1f);
     private bool hasCachedHeaderColor;
+    private float headerTypingAnimTime;
+    private float headerTransitionElapsed = 1f;
+    private int lastTypingDotCount = -1;
 
+    private const float HeaderTransitionDuration = 0.20f;
+    private const float HeaderDotStepSeconds = 0.38f;
     private static readonly Color TypingStatusBlue = new Color(0.231f, 0.510f, 0.965f, 1f);
+    private static readonly string[] HeaderTypingDotFrames =
+    {
+        "● 对方正在输入.",
+        "● 对方正在输入..",
+        "● 对方正在输入..."
+    };
 
     public event Action<string> ConversationSelected;
     public event Action<int> MessageClicked;
@@ -284,7 +295,7 @@ public class SessionHUDView : MonoBehaviour
                 switch (battlePhase)
                 {
                     case SessionPhase.AgentTurn: normalStatus = "● Agent 操作中"; break;
-                    case SessionPhase.PartnerTurn: normalStatus = "● 对方正在输入…"; break;
+                    case SessionPhase.PartnerTurn: normalStatus = "● 等待对方回应"; break;
                     case SessionPhase.Ended: normalStatus = "● 会话已结束"; break;
                     default: normalStatus = "○ 待开始"; break;
                 }
@@ -293,7 +304,8 @@ public class SessionHUDView : MonoBehaviour
             cachedHeaderStatusText = normalStatus;
             if (isPartnerTypingHeader)
             {
-                phaseStatusText.text = "● 对方正在输入…";
+                int dotIdx = Mathf.Clamp(lastTypingDotCount, 0, HeaderTypingDotFrames.Length - 1);
+                phaseStatusText.text = HeaderTypingDotFrames[dotIdx];
                 phaseStatusText.color = TypingStatusBlue;
             }
             else
@@ -354,6 +366,42 @@ public class SessionHUDView : MonoBehaviour
             {
                 HideNewMessagePill();
             }
+        }
+
+        UpdateHeaderTypingVisual(Time.unscaledDeltaTime);
+    }
+
+    private void UpdateHeaderTypingVisual(float dt)
+    {
+        if (phaseStatusText == null) return;
+
+        if (headerTransitionElapsed < HeaderTransitionDuration)
+            headerTransitionElapsed = Mathf.Min(HeaderTransitionDuration, headerTransitionElapsed + dt);
+
+        float transT = HeaderTransitionDuration > 0.001f
+            ? Mathf.SmoothStep(0f, 1f, headerTransitionElapsed / HeaderTransitionDuration)
+            : 1f;
+
+        if (isPartnerTypingHeader)
+        {
+            headerTypingAnimTime += dt;
+            int dotIdx = (int)(headerTypingAnimTime / HeaderDotStepSeconds) % HeaderTypingDotFrames.Length;
+            if (dotIdx != lastTypingDotCount)
+            {
+                lastTypingDotCount = dotIdx;
+                phaseStatusText.text = HeaderTypingDotFrames[dotIdx];
+            }
+
+            float pulse = Mathf.Lerp(0.76f, 1.0f, 0.5f + 0.5f * Mathf.Sin(headerTypingAnimTime * 4.0f));
+            Color c = TypingStatusBlue;
+            c.a = Mathf.Lerp(0.32f, 1f, transT) * pulse;
+            phaseStatusText.color = c;
+        }
+        else if (transT < 1f)
+        {
+            Color c = cachedHeaderStatusColor;
+            c.a = cachedHeaderStatusColor.a * Mathf.Lerp(0.35f, 1f, transT);
+            phaseStatusText.color = c;
         }
     }
 
@@ -512,7 +560,7 @@ public class SessionHUDView : MonoBehaviour
         {
             ChatLogEntry entry = entries[i];
             ChatBubbleView bubble = chatPool.Acquire(i);
-            bubble.Bind(entry.Role, entry.SenderName, entry.Content, entry.DeliveryState);
+            bubble.Bind(entry.Role, entry.SenderName, entry.GetDisplayContent(), entry.DeliveryState);
             if (entry.Role == ChatSenderRole.Agent)
                 lastAgentBubble = bubble;
         }
@@ -569,9 +617,15 @@ public class SessionHUDView : MonoBehaviour
         }
     }
 
-    /// <summary>控制顶栏与聊天流底部的“对方正在输入…”状态，并在输入期间平滑锁定发送/跳过按钮</summary>
-    public void SetPartnerTyping(bool isTyping, string senderName = null, Sprite contactAvatar = null)
+    /// <summary>
+    /// 控制顶栏与聊天流底部的“对方正在输入…”状态，并在输入期间平滑锁定发送/跳过按钮：
+    /// - isTyping = true：顶栏与底部三点气泡同步平滑淡入；
+    /// - isTyping = false & softPauseBubble = true（犹豫删字停顿）：顶栏柔淡回常态，底部三点气泡原地平滑淡出但保留占位，零布局跳动；
+    /// - isTyping = false & softPauseBubble = false（回复送达或中断）：立即收起底部气泡无缝衔接真实消息。
+    /// </summary>
+    public void SetPartnerTyping(bool isTyping, string senderName = null, Sprite contactAvatar = null, bool softPauseBubble = false)
     {
+        bool stateChanged = isPartnerTypingHeader != isTyping;
         isPartnerTypingHeader = isTyping;
 
         if (phaseStatusText != null)
@@ -582,20 +636,36 @@ public class SessionHUDView : MonoBehaviour
                 hasCachedHeaderColor = true;
             }
 
+            if (stateChanged)
+                headerTransitionElapsed = 0f;
+
             if (isTyping)
             {
-                phaseStatusText.text = "● 对方正在输入…";
-                phaseStatusText.color = TypingStatusBlue;
+                if (stateChanged)
+                {
+                    headerTypingAnimTime = 0f;
+                    lastTypingDotCount = 0;
+                }
+                int dotIdx = Mathf.Clamp(lastTypingDotCount, 0, HeaderTypingDotFrames.Length - 1);
+                phaseStatusText.text = HeaderTypingDotFrames[dotIdx];
+                Color c = TypingStatusBlue;
+                if (stateChanged) c.a = 0.32f;
+                phaseStatusText.color = c;
             }
             else if (!string.IsNullOrEmpty(cachedHeaderStatusText))
             {
                 phaseStatusText.text = cachedHeaderStatusText;
-                phaseStatusText.color = cachedHeaderStatusColor;
+                Color c = cachedHeaderStatusColor;
+                if (stateChanged) c.a = cachedHeaderStatusColor.a * 0.35f;
+                phaseStatusText.color = c;
             }
         }
 
         if (isTyping)
         {
+            if (sendButton != null) sendButton.interactable = false;
+            if (endTurnButton != null) endTurnButton.interactable = false;
+
             if (typingIndicatorInstance == null && typingIndicatorPrefab != null && chatContentRoot != null)
             {
                 chatPool?.EnsureInitialChildrenCleared();
@@ -606,14 +676,15 @@ public class SessionHUDView : MonoBehaviour
             if (typingIndicatorInstance != null)
                 typingIndicatorInstance.Show(senderName, contactAvatar != null ? contactAvatar : defaultPartnerAvatarSprite);
 
-            if (sendButton != null) sendButton.interactable = false;
-            if (endTurnButton != null) endTurnButton.interactable = false;
             if (!IsUserScrolledUp())
                 RequestSmoothScrollToBottom();
         }
         else if (typingIndicatorInstance != null)
         {
-            typingIndicatorInstance.Hide();
+            if (softPauseBubble)
+                typingIndicatorInstance.PauseSoftly();
+            else
+                typingIndicatorInstance.Hide();
         }
     }
 
@@ -621,6 +692,8 @@ public class SessionHUDView : MonoBehaviour
     {
         if (typingIndicatorInstance != null) typingIndicatorInstance.Hide();
         isPartnerTypingHeader = false;
+        headerTransitionElapsed = HeaderTransitionDuration;
+        lastTypingDotCount = -1;
         lastAgentBubble = null;
         isSmoothScrollingToBottom = false;
         HideNewMessagePill();

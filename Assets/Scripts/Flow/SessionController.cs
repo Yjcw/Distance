@@ -18,15 +18,15 @@ public class SessionController : MonoBehaviour
     [SerializeField] private SessionHUDView hudView;
 
     [Header("对方正在输入…节奏参数（按字数动态缩放）")]
-    [SerializeField] private float typingPreDelaySeconds = 0.55f;
-    [SerializeField] private float typingPreDelayPerAgentChar = 0.012f;
-    [SerializeField] private float typingPreDelayMaxSeconds = 0.95f;
-    [SerializeField] private float typingBaseSeconds = 0.45f;
-    [SerializeField] private float typingSecondsPerChar = 0.034f;
-    [SerializeField] private float typingMinSeconds = 0.58f;
-    [SerializeField] private float typingMaxSeconds = 2.05f;
-    [SerializeField] private float multiLinePauseSeconds = 0.42f;
-    [SerializeField] private float hesitateDeletePauseSeconds = 0.55f;
+    [SerializeField] private float typingPreDelaySeconds = 0.70f;
+    [SerializeField] private float typingPreDelayPerAgentChar = 0.022f;
+    [SerializeField] private float typingPreDelayMaxSeconds = 1.55f;
+    [SerializeField] private float typingBaseSeconds = 0.65f;
+    [SerializeField] private float typingSecondsPerChar = 0.052f;
+    [SerializeField] private float typingMinSeconds = 0.90f;
+    [SerializeField] private float typingMaxSeconds = 2.85f;
+    [SerializeField] private float multiLinePauseSeconds = 0.62f;
+    [SerializeField] private float hesitateDeletePauseSeconds = 1.20f;
 
     private readonly ConversationManager manager = new ConversationManager();
     private int selectedHandIndex = -1;
@@ -37,6 +37,7 @@ public class SessionController : MonoBehaviour
 
     private Coroutine activeTypingCoroutine;
     private Action flushPendingTypingAction;
+    private DateTime lastSyncedClockDate = default;
     private bool IsPartnerTyping => activeTypingCoroutine != null;
 
     private static readonly string[] DemoIncomingLines =
@@ -68,10 +69,13 @@ public class SessionController : MonoBehaviour
         hudView.RestartClicked += RestartSession;
         hudView.EndOverlayContinueClicked += HandleEndOverlayContinue;
         hudView.PileViewRequested += HandlePileViewRequested;
+        lastSyncedClockDate = GameClockService.CurrentDateTime.Date;
+        GameClockService.ClockChanged += HandleStoryClockChanged;
     }
 
     private void OnDisable()
     {
+        GameClockService.ClockChanged -= HandleStoryClockChanged;
         FlushAndCancelTyping(commitPending: false);
         if (hudView == null) return;
         hudView.ConversationSelected -= SelectConversation;
@@ -795,15 +799,15 @@ public class SessionController : MonoBehaviour
         {
             float preWait = i == 0 ? firstPreWait : multiLinePauseSeconds;
 
-            // First message after Agent send: Sending -> Delivered -> Read cadence!
+            // First message after Agent send: Sending -> Delivered -> Read -> Digest cadence!
             if (i == 0 && transitionAgentDelivery)
             {
-                float sendTick = Mathf.Min(0.14f, preWait * 0.25f);
+                float sendTick = Mathf.Min(0.18f, preWait * 0.22f);
                 yield return new WaitForSecondsRealtime(sendTick);
                 SetAgentDelivery(targetConv, ChatDeliveryState.Delivered);
 
                 float remain = Mathf.Max(0f, preWait - sendTick);
-                float beforeRead = remain * 0.55f;
+                float beforeRead = remain * 0.50f;
                 float afterRead = remain - beforeRead;
 
                 if (beforeRead > 0f)
@@ -818,8 +822,12 @@ public class SessionController : MonoBehaviour
                 yield return new WaitForSecondsRealtime(preWait);
             }
 
-            // Optional script-configured [[hesitate]] "写写删删" hesitation beats!
-            ChatMarkupHelper.TryExtractHesitation(lines[i], out string cleanLine, out int hesitateCount, out float hesitateDuration);
+            // Optional script-configured [[hesitate]] "写写删删" hesitation beats:
+            // Show the bottom 3-dot bubble right where the player's eyes are focused,
+            // then softly fade it out in place (preserving layout height = zero layout jump)
+            // during the delete/think pause before fading back in for the final reply.
+            ChatMarkupHelper.TryExtractHesitation(lines[i], out string cleanLine, out int hesitateCount, out float hesitateDuration, out float customPause);
+            float deletePause = customPause > 0f ? customPause : hesitateDeletePauseSeconds;
             for (int h = 0; h < hesitateCount; h++)
             {
                 if (ActiveConversation == targetConv && hudView != null)
@@ -827,8 +835,8 @@ public class SessionController : MonoBehaviour
                 yield return new WaitForSecondsRealtime(hesitateDuration);
 
                 if (hudView != null)
-                    hudView.SetPartnerTyping(false);
-                yield return new WaitForSecondsRealtime(hesitateDeletePauseSeconds);
+                    hudView.SetPartnerTyping(false, softPauseBubble: true);
+                yield return new WaitForSecondsRealtime(deletePause);
             }
 
             if (ActiveConversation == targetConv && hudView != null)
@@ -865,6 +873,19 @@ public class SessionController : MonoBehaviour
         flushPendingTypingAction = null;
         if (commitPending)
             pending?.Invoke();
+    }
+
+    private void HandleStoryClockChanged()
+    {
+        DateTime curDate = GameClockService.CurrentDateTime.Date;
+        if (curDate == lastSyncedClockDate) return;
+        lastSyncedClockDate = curDate;
+
+        // 故事时钟跨午夜或切到次日章节时，自动刷新侧栏“昨天/前天”与当前聊天记录中的相对时间戳
+        if (hudView == null) return;
+        hudView.RefreshConversationList(manager.Conversations, manager.ActiveConversationId);
+        if (ActiveConversation != null && !IsPartnerTyping)
+            hudView.LoadChatHistory(ActiveConversation.ChatHistory);
     }
 
     private void ResetInteractionSelection()

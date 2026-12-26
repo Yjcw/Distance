@@ -1,8 +1,8 @@
 {
   "stageId": "stage_02_latenight",
   "stageTitle": "第二阶段 · 深夜来信",
-  "storyStartTime": "23:18",
-  "storyDate": "2026/12/26",
+  "storyStartTime": "23:30",
+  "storyDate": "2033/05/20",
   "nextStageId": "",
   "initialConversations": [],
   "eventRules": [

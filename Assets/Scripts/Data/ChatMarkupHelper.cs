@@ -4,11 +4,12 @@ using UnityEngine;
 
 /// <summary>
 /// 对话剧本内联演出标记解析器（纯文本/JSON 自由配置，零代码侵入）：
-/// 支持在任意对方回复台词前/中写入犹豫输入标记：
-///   - [[hesitate]]        ：默认 1 次写写删删（假输入 0.85s → 删掉停顿 0.55s → 真正输入）
-///   - [[hesitate:2]]      ：连续 2 次写写删删（欲言又止感拉满）
-///   - [[hesitate:1.2]]    ：1 次写写删删，自定义首次假输入 1.2 秒
-///   - [[hesitate:2,0.9]]  ：2 次写写删删，每次假输入 0.9 秒
+/// 支持在任意对方回复台词前/中写入犹豫输入标记（底部三点气泡原地柔消停顿，零布局跳动）：
+///   - [[hesitate]]            ：默认 1 次写写删删（三点气泡输入 1.30s → 原地柔消停顿 1.20s → 重新输入）
+///   - [[hesitate:2]]          ：连续 2 次写写删删（欲言又止感拉满）
+///   - [[hesitate:1.5]]        ：1 次写写删删，自定义首次假输入 1.5 秒
+///   - [[hesitate:2,1.1]]      ：2 次写写删删，每次假输入 1.1 秒
+///   - [[hesitate:2,1.1,1.3]]  ：2 次写写删删，每次假输入 1.1 秒、删字停顿 1.3 秒
 /// 可与 [[link:id]] 同时使用，渲染气泡与侧栏摘要时会自动隐藏该标记。
 /// </summary>
 public static class ChatMarkupHelper
@@ -16,8 +17,8 @@ public static class ChatMarkupHelper
     private const string HesitatePrefix = "[[hesitate";
     private const string TagSuffix = "]]";
 
-    public const float DefaultHesitateTypingSeconds = 0.85f;
-    public const float DefaultHesitateDeletePauseSeconds = 0.55f;
+    public const float DefaultHesitateTypingSeconds = 1.30f;
+    public const float DefaultHesitateDeletePauseSeconds = 1.20f;
 
     /// <summary>提取 [[hesitate...]] 参数并返回剔除标记后的干净文本</summary>
     public static bool TryExtractHesitation(
@@ -26,9 +27,21 @@ public static class ChatMarkupHelper
         out int hesitateCount,
         out float hesitateDuration)
     {
+        return TryExtractHesitation(rawText, out strippedText, out hesitateCount, out hesitateDuration, out _);
+    }
+
+    /// <summary>提取 [[hesitate...]] 完整参数（含可选自定义删字停顿时长，未指定时为 -1）</summary>
+    public static bool TryExtractHesitation(
+        string rawText,
+        out string strippedText,
+        out int hesitateCount,
+        out float hesitateDuration,
+        out float customPauseSeconds)
+    {
         strippedText = rawText ?? string.Empty;
         hesitateCount = 0;
         hesitateDuration = DefaultHesitateTypingSeconds;
+        customPauseSeconds = -1f;
 
         if (string.IsNullOrEmpty(rawText)) return false;
 
@@ -57,7 +70,7 @@ public static class ChatMarkupHelper
                     else if (float.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float sec))
                     {
                         hesitateCount = 1;
-                        hesitateDuration = Mathf.Clamp(sec, 0.35f, 2.5f);
+                        hesitateDuration = Mathf.Clamp(sec, 0.45f, 3.0f);
                     }
                 }
                 else if (parts.Length >= 2)
@@ -65,7 +78,9 @@ public static class ChatMarkupHelper
                     if (int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int cnt))
                         hesitateCount = Mathf.Clamp(cnt, 1, 4);
                     if (float.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float sec))
-                        hesitateDuration = Mathf.Clamp(sec, 0.35f, 2.5f);
+                        hesitateDuration = Mathf.Clamp(sec, 0.45f, 3.0f);
+                    if (parts.Length >= 3 && float.TryParse(parts[2].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float pause))
+                        customPauseSeconds = Mathf.Clamp(pause, 0.45f, 3.0f);
                 }
             }
         }

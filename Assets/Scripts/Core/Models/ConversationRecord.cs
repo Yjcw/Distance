@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -18,13 +19,30 @@ public struct ChatLogEntry
     public string SenderName;
     public string Content;
     public ChatDeliveryState DeliveryState;
+    public DateTime Timestamp;
+    public bool HasTimestamp;
 
-    public ChatLogEntry(ChatSenderRole role, string senderName, string content, ChatDeliveryState deliveryState = ChatDeliveryState.None)
+    public ChatLogEntry(
+        ChatSenderRole role,
+        string senderName,
+        string content,
+        ChatDeliveryState deliveryState = ChatDeliveryState.None,
+        DateTime? timestamp = null)
     {
         Role = role;
         SenderName = senderName;
         Content = content;
         DeliveryState = deliveryState;
+        HasTimestamp = timestamp.HasValue;
+        Timestamp = timestamp ?? default;
+    }
+
+    /// <summary>用于界面渲染：居中时间戳会按当前故事时钟自动换算为“HH:mm / 昨天 HH:mm / 前天 HH:mm”</summary>
+    public string GetDisplayContent()
+    {
+        if (Role == ChatSenderRole.System && SenderName == TimestampSenderTag && HasTimestamp)
+            return GameClockService.FormatChatBubbleTimestamp(Timestamp);
+        return Content;
     }
 }
 
@@ -56,6 +74,18 @@ public sealed class ConversationRecord
     public int UnreadCount { get; private set; }
     public string LastPreviewText { get; private set; } = string.Empty;
     public string LastMessageTimeText { get; private set; } = string.Empty;
+    public DateTime LastMessageDateTime { get; private set; }
+    public bool HasLastMessageTime { get; private set; }
+
+    /// <summary>动态计算左侧会话列表右上角时间（跨午夜自动从 HH:mm 变为 昨天 / 前天 / MM/dd）</summary>
+    public string GetDisplayLastMessageTime()
+    {
+        if (HasLastMessageTime)
+            return GameClockService.FormatSidebarTimestamp(LastMessageDateTime);
+        return string.IsNullOrWhiteSpace(LastMessageTimeText)
+            ? GameClockService.CurrentTimeText
+            : LastMessageTimeText;
+    }
 
     public string DisplayName
     {
@@ -276,17 +306,18 @@ public sealed class ConversationRecord
         EnterBattleMode(CaseConfig, incomingOpeningOverride, markOpeningAsUnread, clearHistory: true);
     }
 
-    /// <summary>尝试在聊天流中插入仿微信居中的轻量时间戳（首次发言或间隔 >= 3 故事分钟）</summary>
+    /// <summary>尝试在聊天流中插入仿微信居中的轻量时间戳（首次发言或间隔 >= 3 故事分钟，记录真实 DateTime 以支持跨天动态换算）</summary>
     public bool TryInsertTimeStampIfNeeded(out string insertedTimeText)
     {
         insertedTimeText = null;
         int nowMin = GameClockService.TotalMinutes;
-        if (lastTimestampMinute != int.MinValue && nowMin - lastTimestampMinute < 3)
+        if (lastTimestampMinute != int.MinValue && Mathf.Abs(nowMin - lastTimestampMinute) < 3)
             return false;
 
         lastTimestampMinute = nowMin;
-        insertedTimeText = GameClockService.CurrentTimeText;
-        chatHistory.Add(new ChatLogEntry(ChatSenderRole.System, ChatLogEntry.TimestampSenderTag, insertedTimeText));
+        DateTime now = GameClockService.CurrentDateTime;
+        insertedTimeText = GameClockService.FormatChatBubbleTimestamp(now);
+        chatHistory.Add(new ChatLogEntry(ChatSenderRole.System, ChatLogEntry.TimestampSenderTag, insertedTimeText, ChatDeliveryState.None, now));
         return true;
     }
 
@@ -298,6 +329,8 @@ public sealed class ConversationRecord
         if (isRealDialogue)
         {
             TryInsertTimeStampIfNeeded(out _);
+            LastMessageDateTime = GameClockService.CurrentDateTime;
+            HasLastMessageTime = true;
             LastMessageTimeText = GameClockService.CurrentTimeText;
         }
 

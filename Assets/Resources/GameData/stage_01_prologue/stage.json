@@ -1,13 +1,13 @@
 {
   "stageId": "stage_01_prologue",
   "stageTitle": "第一阶段 · 序章对齐",
-  "storyStartTime": "18:30",
-  "storyDate": "2026/12/26",
+  "storyStartTime": "21:15",
+  "storyDate": "2033/05/20",
   "nextStageId": "stage_02_latenight",
   "initialConversations": [
     {
-      "conversationId": "client_chenguang",
-      "contactName": "委托人 · 晨光",
+      "conversationId": "guide_admin",
+      "contactName": "Administrator",
       "initialMode": "StoryChat",
       "storyId": "story_s1_client_brief",
       "markUnreadOnAppear": true

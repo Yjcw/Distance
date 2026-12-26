@@ -93,6 +93,20 @@
           ]
         }
       ]
+    },
+    {
+      "storyId": "story_stage_01_prologue_1",
+      "defaultContactName": "Administrator",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            ""
+          ],
+          "replyOptions": []
+        }
+      ]
     }
   ]
 }

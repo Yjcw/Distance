@@ -94,10 +94,7 @@ public class SessionListItemView : MonoBehaviour
         if (timeText != null)
         {
             timeText.font = font;
-            string t = string.IsNullOrWhiteSpace(record.LastMessageTimeText)
-                ? GameClockService.CurrentTimeText
-                : record.LastMessageTimeText;
-            timeText.text = t;
+            timeText.text = record.GetDisplayLastMessageTime();
             timeText.color = StatusOngoingColor;
         }
 

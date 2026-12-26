@@ -264,7 +264,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
-    m_Mode: 3
+    m_Mode: 0
     m_WrapAround: 0
     m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 0}
@@ -874,15 +874,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   hudView: {fileID: 1732969966}
-  typingPreDelaySeconds: 0.15
-  typingPreDelayPerAgentChar: 0.012
-  typingPreDelayMaxSeconds: 0.95
-  typingBaseSeconds: 0.42
-  typingSecondsPerChar: 0.032
-  typingMinSeconds: 0.55
-  typingMaxSeconds: 1.95
-  multiLinePauseSeconds: 0.24
-  hesitateDeletePauseSeconds: 0.55
+  typingPreDelaySeconds: 0.7
+  typingPreDelayPerAgentChar: 0.022
+  typingPreDelayMaxSeconds: 1.55
+  typingBaseSeconds: 0.65
+  typingSecondsPerChar: 0.052
+  typingMinSeconds: 0.9
+  typingMaxSeconds: 2.85
+  multiLinePauseSeconds: 0.62
+  hesitateDeletePauseSeconds: 1.2
 --- !u!4 &71919152
 Transform:
   m_ObjectHideFlags: 0
@@ -947,6 +947,7 @@ GameObject:
   - component: {fileID: 76343878}
   - component: {fileID: 76343877}
   - component: {fileID: 76343876}
+  - component: {fileID: 76343879}
   m_Layer: 0
   m_Name: DesktopTaskbarClock
   m_TagString: Untagged
@@ -970,8 +971,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0}
   m_AnchorMax: {x: 1, y: 0}
-  m_AnchoredPosition: {x: -22, y: 4}
-  m_SizeDelta: {x: 168, y: 28}
+  m_AnchoredPosition: {x: -122, y: 4}
+  m_SizeDelta: {x: 196, y: 28}
   m_Pivot: {x: 1, y: 0}
 --- !u!114 &76343876
 MonoBehaviour:
@@ -999,7 +1000,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 0.92, g: 0.945, b: 0.985, a: 0.88}
+  m_Color: {r: 0.955, g: 0.972, b: 1, a: 0.95}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -1008,7 +1009,7 @@ MonoBehaviour:
       m_Calls: []
   m_FontData:
     m_Font: {fileID: 12800000, guid: a5b8f84d89909c548b2e6b04f4f83402, type: 3}
-    m_FontSize: 12
+    m_FontSize: 13
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
@@ -1028,6 +1029,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 76343874}
   m_CullTransparentMesh: 1
+--- !u!114 &76343879
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 76343874}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfabb0440166ab443bba8876756fdfa9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_EffectColor: {r: 0, g: 0, b: 0, a: 0.42}
+  m_EffectDistance: {x: 0, y: -1}
+  m_UseGraphicAlpha: 1
 --- !u!224 &76742189 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 5407092797321556190, guid: de676083a09f01445ac2443bf9985406, type: 3}
@@ -3721,7 +3737,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
-    m_Mode: 3
+    m_Mode: 0
     m_WrapAround: 0
     m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 0}
@@ -3826,7 +3842,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 73.5, y: -19}
-  m_SizeDelta: {x: 0, y: 0}
+  m_SizeDelta: {x: 56, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &308532643
 MonoBehaviour:
@@ -4278,7 +4294,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 66.5, y: -19}
-  m_SizeDelta: {x: 0, y: 0}
+  m_SizeDelta: {x: 31, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &338492979
 MonoBehaviour:
@@ -6426,7 +6442,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
-    m_Mode: 3
+    m_Mode: 0
     m_WrapAround: 0
     m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 0}
@@ -7042,7 +7058,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
-    m_Mode: 3
+    m_Mode: 0
     m_WrapAround: 0
     m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 0}
@@ -9206,9 +9222,11 @@ MonoBehaviour:
   backButton: {fileID: 324785312}
   forwardButton: {fileID: 1910777409}
   refreshButton: {fileID: 1648941655}
+  platformBadgeBg: {fileID: 432160282}
   platformBadgeText: {fileID: 796793095}
   urlText: {fileID: 1758879089}
   topProgressBarFill: {fileID: 1714171945}
+  topProgressBarImage: {fileID: 1714171946}
   topProgressCanvasGroup: {fileID: 1714171948}
   loadingOverlayRoot: {fileID: 703144745}
   loadingCanvasGroup: {fileID: 703144749}
@@ -12387,7 +12405,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
-    m_Mode: 3
+    m_Mode: 0
     m_WrapAround: 0
     m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 0}
@@ -17461,7 +17479,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
-    m_Mode: 3
+    m_Mode: 0
     m_WrapAround: 0
     m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 0}
@@ -19061,7 +19079,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
-    m_Mode: 3
+    m_Mode: 0
     m_WrapAround: 0
     m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 0}
@@ -19266,7 +19284,7 @@ MonoBehaviour:
     firstClickNotice: "\u5F53\u524D\u4EC5\u8F7D\u5165\u7EAF\u6587\u672C\u60C5\u7EEA\u6A21\u578B\uFF0C\u6682\u4E0D\u652F\u6301\u53D1\u9001\u8868\u60C5\u5305"
   - key: Btn_ToolImage
     button: {fileID: 1570245255}
-    firstClickNotice: "\u672A\u68C0\u6D4B\u5230\u89C6\u89C9\u8BC6\u56FE\u6A21\u5757\uFF0C\u56FE\u7247\u529F\u80FD\u6682\u4E0D\u53EF\u7528"
+    firstClickNotice: "\u672A\u68C0\u6D4B\u5230\u56FE\u50CF\u751F\u6210\u6A21\u5757\uFF0C\u56FE\u7247\u529F\u80FD\u6682\u4E0D\u53EF\u7528"
   - key: Btn_ToolFile
     button: {fileID: 1952110936}
     firstClickNotice: "\u6682\u65E0\u672C\u5730\u6587\u4EF6\u8BBF\u95EE\u6743\u9650\uFF0C\u65E0\u6CD5\u53D1\u9001\u9644\u4EF6"
@@ -22204,7 +22222,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Navigation:
-    m_Mode: 3
+    m_Mode: 0
     m_WrapAround: 0
     m_SelectOnUp: {fileID: 0}
     m_SelectOnDown: {fileID: 0}

@@ -391,7 +391,8 @@ MonoBehaviour:
   cycleSpeed: 5.4
   dotPhaseOffset: 0.72
   bounceHeight: 4.5
-  fadeInDuration: 0.16
+  fadeInDuration: 0.24
+  fadeOutDuration: 0.28
 --- !u!1 &5846798356019497241
 GameObject:
   m_ObjectHideFlags: 0

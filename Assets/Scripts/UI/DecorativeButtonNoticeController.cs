@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
@@ -37,6 +38,12 @@ public class DecorativeButtonNoticeController : MonoBehaviour
         {
             ButtonNoticeEntry entry = entries[i];
             if (entry == null || entry.button == null) continue;
+
+            // 关闭 uGUI 焦点停留，避免点击一次后按钮卡在 Selected 态而丢失后续悬停高亮
+            Navigation nav = entry.button.navigation;
+            nav.mode = Navigation.Mode.None;
+            entry.button.navigation = nav;
+
             ButtonNoticeEntry captured = entry;
             captured.button.onClick.AddListener(() => HandleButtonClicked(captured));
         }
@@ -44,6 +51,12 @@ public class DecorativeButtonNoticeController : MonoBehaviour
 
     private void HandleButtonClicked(ButtonNoticeEntry entry)
     {
+        if (entry != null && entry.button != null && EventSystem.current != null &&
+            EventSystem.current.currentSelectedGameObject == entry.button.gameObject)
+        {
+            EventSystem.current.SetSelectedGameObject(null);
+        }
+
         if (entry == null || sessionController == null || !sessionController.HasActiveConversation) return;
         if (string.IsNullOrWhiteSpace(entry.firstClickNotice)) return;
 

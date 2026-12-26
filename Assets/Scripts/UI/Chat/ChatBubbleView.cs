@@ -41,6 +41,8 @@ public class ChatBubbleView : MonoBehaviour
     [SerializeField] private GameObject linkCardRoot;
     [SerializeField] private Button linkCardButton;
     [SerializeField] private Image linkCardBg;
+    [SerializeField] private Image linkAccentBar;
+    [SerializeField] private Image linkIconImage;
     [SerializeField] private Text linkSourceText;
     [SerializeField] private Text linkTitleText;
     [SerializeField] private Text linkSnippetText;
@@ -285,14 +287,35 @@ public class ChatBubbleView : MonoBehaviour
             linkCardRoot.SetActive(hasLink);
             if (hasLink)
             {
+                ExternalLinkTheme theme = ExternalLinkRegistry.ResolveTheme(linkEntry);
+
+                if (linkAccentBar == null)
+                {
+                    Transform barTf = linkCardRoot.transform.Find("AccentBar");
+                    if (barTf != null) linkAccentBar = barTf.GetComponent<Image>();
+                }
+                if (linkIconImage == null)
+                {
+                    Transform iconTf = linkCardRoot.transform.Find("CardBody/SourceRow/LinkIcon");
+                    if (iconTf != null) linkIconImage = iconTf.GetComponent<Image>();
+                }
+
                 if (linkCardBg != null)
-                    linkCardBg.color = isAgent ? LinkCardAgentBg : LinkCardPartnerBg;
+                    linkCardBg.color = isAgent ? LinkCardAgentBg : theme.CardTintBg;
+                if (linkAccentBar != null)
+                    linkAccentBar.color = theme.AccentColor;
+                if (linkIconImage != null)
+                    linkIconImage.color = theme.AccentColor;
 
                 if (linkSourceText != null)
                 {
                     linkSourceText.font = uiFont;
-                    string plat = string.IsNullOrEmpty(linkEntry.platformName) ? "外链分享" : linkEntry.platformName;
-                    linkSourceText.text = string.IsNullOrEmpty(linkEntry.urlDisplay) ? plat : $"{plat}  ·  {linkEntry.urlDisplay}";
+                    linkSourceText.color = theme.AccentColor;
+                    string plat = string.IsNullOrEmpty(linkEntry.platformName) ? theme.DefaultBadgeLabel : linkEntry.platformName;
+                    string catPrefix = theme.Category == ExternalLinkCategory.Social ? string.Empty : $"{theme.PreviewTag} ";
+                    linkSourceText.text = string.IsNullOrEmpty(linkEntry.urlDisplay)
+                        ? $"{catPrefix}{plat}"
+                        : $"{catPrefix}{plat}  ·  {linkEntry.urlDisplay}";
                 }
 
                 if (linkTitleText != null)
@@ -315,7 +338,8 @@ public class ChatBubbleView : MonoBehaviour
                 if (linkActionText != null)
                 {
                     linkActionText.font = uiFont;
-                    linkActionText.text = "点击查看帖子 →";
+                    linkActionText.color = theme.AccentColor;
+                    linkActionText.text = theme.CardActionText;
                 }
             }
         }
