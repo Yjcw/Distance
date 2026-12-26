@@ -160,7 +160,6 @@ public class SessionHUDView : MonoBehaviour
 
     public void ShowContextCluePopup(SessionCaseSO activeCase, bool isInActiveBattle, string appliedSignature, string focusClueId = null)
     {
-        EnsureContextClueUi();
         if (contextCluePopup != null)
             contextCluePopup.Show(activeCase, isInActiveBattle, appliedSignature, focusClueId);
     }
@@ -172,7 +171,6 @@ public class SessionHUDView : MonoBehaviour
 
     public void ShowInterpretationModal(ContextClueEntry entry, string sourceLabel, string sourceLinkId, SessionCaseSO activeCase = null)
     {
-        EnsureContextClueUi();
         if (clueInterpretationModal != null)
             clueInterpretationModal.Show(entry, sourceLabel, sourceLinkId, activeCase);
     }
@@ -230,10 +228,9 @@ public class SessionHUDView : MonoBehaviour
             newMessagePillButton.gameObject.SetActive(false);
         }
 
+        InitializeBattleUi();
         SetSelectedHandIndex(-1, false);
         ShowEndOverlay(false, "", "", true);
-        EnsureContextClueUi();
-        EnsureBattleCompositeUi();
         GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleContextClueCollected);
         GameEventBus.Subscribe<ContextClueMountChangedEvent>(HandleContextClueMountChanged);
         GameEventBus.Subscribe<ContextClueInterpretationRequestedEvent>(HandleInterpretationRequested);
@@ -282,7 +279,7 @@ public class SessionHUDView : MonoBehaviour
             if (draftQueueBar != null) draftQueueBar.SetVisible(false);
             if (partnerBuffBar != null) partnerBuffBar.Clear();
             if (agentBuffBar != null) agentBuffBar.Clear();
-            if (statusBuffTooltip != null) statusBuffTooltip.HideImmediate();
+            if (statusBuffTooltip != null) statusBuffTooltip.Hide();
 
             HidePilePopup();
             ShowEndOverlay(false, "", "", true);
@@ -313,8 +310,7 @@ public class SessionHUDView : MonoBehaviour
                 : readOnlyHint;
         }
 
-        // 严格按 1920×1080 像素预算分配空间：Battle 态为 46px 待发草稿栏留足干净通道，手牌区保持 226px 不变
-        EnsureBattleCompositeUi();
+        // 严格按 1920×1080 像素预算分配空间：Battle 态为 52px 待发草稿栏留足干净通道，手牌区保持 226px 不变
         if (chatFeedRect != null)
         {
             chatFeedRect.offsetMin = isBattle ? new Vector2(0f, 174f) : new Vector2(0f, 12f);
@@ -328,7 +324,7 @@ public class SessionHUDView : MonoBehaviour
             HidePilePopup();
             if (partnerBuffBar != null) partnerBuffBar.Clear();
             if (agentBuffBar != null) agentBuffBar.Clear();
-            if (statusBuffTooltip != null) statusBuffTooltip.HideImmediate();
+            if (statusBuffTooltip != null) statusBuffTooltip.Hide();
         }
 
         UpdateContextClueHeaderPosition(isBattle);
@@ -605,46 +601,25 @@ public class SessionHUDView : MonoBehaviour
             pileViewerPopup.Hide();
     }
 
-    public void RefreshHand(
-        IReadOnlyList<MessageInstance> hand,
-        int currentDistance,
-        int maxDistance,
-        int currentBarrier,
-        int currentTokens,
-        IReadOnlyList<int> queuedHandIndices = null,
-        IReadOnlyList<MessageCardDynamicContext> dynamicContexts = null)
+    public void RefreshHand(SessionContext ctx, DraftQueuePreview queue)
     {
         if (handPool == null || !handPool.IsValid) return;
-
-        int writeIndex = 0;
-        if (hand != null)
+        int used = 0;
+        for (int i = 0; i < ctx.Hand.Count; i++)
         {
-            for (int i = 0; i < hand.Count; i++)
-            {
-                MessageInstance instance = hand[i];
-                if (instance == null || instance.Data == null) continue;
-
-                MessageItemView item = handPool.Acquire(writeIndex);
-                item.name = $"MsgItem_{i}_{instance.Data.id}";
-
-                DistanceFitState fit = instance.Data.EvaluateFit(currentDistance, maxDistance, currentBarrier);
-                bool canAfford = currentTokens >= instance.Data.tokenCost;
-                int queueOrder = FindQueueOrderOneBased(queuedHandIndices, i);
-                MessageCardDynamicContext dyn = dynamicContexts != null && i < dynamicContexts.Count
-                    ? dynamicContexts[i]
-                    : default;
-
-                item.Bind(i, instance, fit, canAfford, currentDistance, maxDistance, currentBarrier, queueOrder, allowQueueEvenIfTightTokens: true, dynamicContext: dyn);
-                writeIndex++;
-            }
+            MessageInstance instance = ctx.Hand[i];
+            if (instance?.Data == null) continue;
+            MessageItemView item = handPool.Acquire(used++);
+            item.name = $"MsgItem_{i}_{instance.Data.id}";
+            var card = new HandCardPreview(ctx, queue, i);
+            item.Bind(i, instance, card.Fit, card.CanAfford, card.Distance, ctx.MaxDistance, card.Barrier,
+                card.Order, allowQueueEvenIfTightTokens: true, dynamicContext: card.Effects);
         }
-
-        handPool.ReleaseRest(writeIndex);
+        handPool.ReleaseRest(used);
     }
 
     public void RefreshDraftQueue(DraftQueuePreview preview, bool isInteractable, bool canCommitNow)
     {
-        EnsureBattleCompositeUi();
         if (draftQueueBar != null)
             draftQueueBar.Refresh(preview, isInteractable);
 
@@ -656,19 +631,8 @@ public class SessionHUDView : MonoBehaviour
         IReadOnlyList<BattleBuffDescriptor> partnerBuffs,
         IReadOnlyList<BattleBuffDescriptor> agentBuffs)
     {
-        EnsureBattleCompositeUi();
         if (partnerBuffBar != null) partnerBuffBar.Refresh(partnerBuffs);
         if (agentBuffBar != null) agentBuffBar.Refresh(agentBuffs);
-    }
-
-    private static int FindQueueOrderOneBased(IReadOnlyList<int> queuedHandIndices, int handIndex)
-    {
-        if (queuedHandIndices == null) return 0;
-        for (int i = 0; i < queuedHandIndices.Count; i++)
-        {
-            if (queuedHandIndices[i] == handIndex) return i + 1;
-        }
-        return 0;
     }
 
     /// <summary>同步手牌选中态高亮与发送主按钮可用状态</summary>
@@ -1005,101 +969,71 @@ public class SessionHUDView : MonoBehaviour
         ShowHudToast($"✦ 已按「{badge}」视角收录【{entry.DisplayTitle}】· {mountHint}");
     }
 
-    #region 新战斗循环 UI（46px 待发草稿栏 + 双方 Buff 胶囊 + 悬浮 Tooltip + 空间管理）
+    #region 战斗与上下文界面
 
-    private void EnsureBattleCompositeUi()
+    private void InitializeBattleUi()
     {
-        Transform overlayRoot = ResolveOverlayRoot();
-
-        if (statusBuffTooltip == null && overlayRoot != null)
-            statusBuffTooltip = StatusBuffTooltipView.CreateUnder(overlayRoot, battleUISkin);
-
-        // 1. 46px 待发草稿栏：挂在 ChatCanvasSlot 底部 y: 6..52
-        Transform chatCanvasSlot = transform.Find("ChatWindowFrame/ChatCanvasSlot");
-        if (chatCanvasSlot != null)
+        var ui = Resources.Load<BattleUIPrefabs>("UI/BattleUIPrefabs");
+        if (ui == null)
         {
-            if (draftQueueBar == null)
-            {
-                draftQueueBar = DraftQueueBarView.CreateIn(chatCanvasSlot, battleUISkin);
-                if (draftQueueBar != null)
-                {
-                    draftQueueBar.SlotRemoveRequested += HandleDraftSlotRemoved;
-                    draftQueueBar.SlotMoveRequested += HandleDraftSlotMoved;
-                    draftQueueBar.ClearRequested += HandleDraftQueueCleared;
-                    draftQueueBar.SetVisible(false);
-                }
-            }
+            Debug.LogError("缺少 Resources/UI/BattleUIPrefabs，无法初始化战斗与上下文界面。", this);
+            return;
+        }
+        if (battleUISkin == null) battleUISkin = ui.defaultSkin;
 
-            if (distanceTrackPanelRect == null)
-            {
-                Transform dt = chatCanvasSlot.Find("DistanceTrackPanel");
-                if (dt != null) distanceTrackPanelRect = dt as RectTransform;
-            }
-            if (drawPileButtonRect == null)
-            {
-                Transform dp = chatCanvasSlot.Find("Btn_DrawPile");
-                if (dp != null) drawPileButtonRect = dp as RectTransform;
-            }
-            if (rightPileButtonsRect == null)
-            {
-                Transform rp = chatCanvasSlot.Find("RightPileButtonsGroup");
-                if (rp != null) rightPileButtonsRect = rp as RectTransform;
-            }
+        Transform overlay = ResolveOverlayRoot();
+        contextCluePopup = Instantiate(ui.context, overlay);
+        contextCluePopup.ApplyAndRestartRequested += HandleContextClueApplyAndRestart;
+        clueInterpretationModal = Instantiate(ui.interpretation, overlay);
+        clueInterpretationModal.Initialize(battleUISkin);
+        clueInterpretationModal.InterpretationConfirmed += HandleInterpretationConfirmed;
+        statusBuffTooltip = Instantiate(ui.tooltip, overlay);
+        statusBuffTooltip.Initialize(battleUISkin);
 
-            // 2. 对方性格 Buff 胶囊条：内嵌于 StatusIntentBanner/IntentCard 右上角，不增加高度
-            if (partnerBuffBar == null)
+        hudToastCg = Instantiate(ui.toast, overlay);
+        hudToastRoot = hudToastCg.gameObject;
+        hudToastText = hudToastRoot.GetComponentInChildren<Text>(true);
+
+        Transform header = transform.Find("ChatWindowFrame/ChatHeaderSlot");
+        if (header != null)
+        {
+            contextClueHeaderButton = Instantiate(ui.header, header);
+            contextClueHeaderRect = (RectTransform)contextClueHeaderButton.transform;
+            contextClueHeaderBg = contextClueHeaderButton.image;
+            contextClueHeaderText = contextClueHeaderButton.GetComponentInChildren<Text>(true);
+            contextClueHeaderButton.onClick.AddListener(() => ContextClueButtonClicked?.Invoke());
+            RefreshContextClueHeaderButton();
+        }
+
+        Transform chat = transform.Find("ChatWindowFrame/ChatCanvasSlot");
+        if (chat != null)
+        {
+            draftQueueBar = Instantiate(ui.draftQueue, chat);
+            draftQueueBar.Initialize(battleUISkin);
+            draftQueueBar.SlotRemoveRequested += HandleDraftSlotRemoved;
+            draftQueueBar.SlotMoveRequested += HandleDraftSlotMoved;
+            draftQueueBar.ClearRequested += HandleDraftQueueCleared;
+            draftQueueBar.SetVisible(false);
+            distanceTrackPanelRect = chat.Find("DistanceTrackPanel") as RectTransform;
+            drawPileButtonRect = chat.Find("Btn_DrawPile") as RectTransform;
+            rightPileButtonsRect = chat.Find("RightPileButtonsGroup") as RectTransform;
+            Transform intent = chat.Find("StatusIntentBanner/IntentCard");
+            if (intent != null)
             {
-                Transform intentCard = chatCanvasSlot.Find("StatusIntentBanner/IntentCard");
-                if (intentCard != null)
-                {
-                    partnerBuffBar = StatusBuffBarView.CreateIn(intentCard, "PartnerBuffBar", statusBuffTooltip, TextAnchor.MiddleRight, battleUISkin);
-                    if (partnerBuffBar != null)
-                    {
-                        RectTransform rt = partnerBuffBar.GetComponent<RectTransform>();
-                        rt.anchorMin = new Vector2(1f, 1f);
-                        rt.anchorMax = new Vector2(1f, 1f);
-                        rt.pivot = new Vector2(1f, 1f);
-                        rt.anchoredPosition = new Vector2(-12f, -8f);
-                        rt.sizeDelta = new Vector2(260f, 26f);
-                        partnerBuffBar.gameObject.SetActive(false);
-                    }
-                }
+                partnerBuffBar = Instantiate(ui.partnerBuffs, intent);
+                partnerBuffBar.Initialize(battleUISkin, statusBuffTooltip);
             }
         }
 
-        // 3. 我方 Agent 解读模组 Buff 胶囊条：内嵌于 ComposerToolbarSlot 左中空隙（x: 196..484）
-        Transform toolbarSlot = transform.Find("ChatWindowFrame/ComposerSlot/ComposerToolbarSlot");
-        if (toolbarSlot != null)
+        Transform toolbar = transform.Find("ChatWindowFrame/ComposerSlot/ComposerToolbarSlot");
+        if (toolbar != null)
         {
-            if (leftToolsGroupRect == null)
-            {
-                Transform lt = toolbarSlot.Find("LeftToolsGroup");
-                if (lt != null)
-                {
-                    leftToolsGroupRect = lt as RectTransform;
-                    leftToolsGroupHlg = lt.GetComponent<HorizontalLayoutGroup>();
-                }
-            }
-            if (centerStatusPillsRect == null)
-            {
-                Transform cp = toolbarSlot.Find("CenterStatusPills");
-                if (cp != null) centerStatusPillsRect = cp as RectTransform;
-            }
-
-            if (agentBuffBar == null)
-            {
-                agentBuffBar = StatusBuffBarView.CreateIn(toolbarSlot, "AgentBuffBar", statusBuffTooltip, TextAnchor.MiddleLeft, battleUISkin);
-                if (agentBuffBar != null)
-                {
-                    RectTransform rt = agentBuffBar.GetComponent<RectTransform>();
-                    rt.anchorMin = new Vector2(0f, 0.5f);
-                    rt.anchorMax = new Vector2(0f, 0.5f);
-                    rt.pivot = new Vector2(0f, 0.5f);
-                    rt.anchoredPosition = new Vector2(196f, 0f);
-                    rt.sizeDelta = new Vector2(288f, 32f);
-                    agentBuffBar.gameObject.SetActive(false);
-                }
-            }
+            leftToolsGroupRect = toolbar.Find("LeftToolsGroup") as RectTransform;
+            if (leftToolsGroupRect != null)
+                leftToolsGroupHlg = leftToolsGroupRect.GetComponent<HorizontalLayoutGroup>();
+            centerStatusPillsRect = toolbar.Find("CenterStatusPills") as RectTransform;
+            agentBuffBar = Instantiate(ui.agentBuffs, toolbar);
+            agentBuffBar.Initialize(battleUISkin, statusBuffTooltip);
         }
     }
 
@@ -1141,132 +1075,6 @@ public class SessionHUDView : MonoBehaviour
         return overlayRoot != null ? overlayRoot : transform;
     }
 
-    #endregion
-
-    #region 外部上下文顶栏胶囊、弹窗与轻提示（运行时自构建，兼容全场景）
-
-    private void EnsureContextClueUi()
-    {
-        // 1. 构建顶栏右侧「上下文」胶囊按钮
-        if (contextClueHeaderButton == null)
-        {
-            Transform headerSlot = transform.Find("ChatWindowFrame/ChatHeaderSlot");
-            if (headerSlot != null)
-            {
-                GameObject pillGo = new GameObject("ContextCluePill", typeof(RectTransform));
-                pillGo.transform.SetParent(headerSlot, false);
-                contextClueHeaderRect = pillGo.GetComponent<RectTransform>();
-                contextClueHeaderRect.anchorMin = new Vector2(1f, 0.5f);
-                contextClueHeaderRect.anchorMax = new Vector2(1f, 0.5f);
-                contextClueHeaderRect.pivot = new Vector2(1f, 0.5f);
-                contextClueHeaderRect.sizeDelta = new Vector2(176f, 34f);
-                contextClueHeaderRect.anchoredPosition = new Vector2(-176f, 0f);
-
-                contextClueHeaderBg = pillGo.AddComponent<Image>();
-                Transform turnPill = headerSlot.Find("ContextTurnPill");
-                Image turnPillImg = turnPill != null ? turnPill.GetComponent<Image>() : null;
-                if (turnPillImg != null && turnPillImg.sprite != null)
-                {
-                    contextClueHeaderBg.sprite = turnPillImg.sprite;
-                    contextClueHeaderBg.type = turnPillImg.type;
-                }
-                else
-                {
-                    Outline pillOutline = pillGo.AddComponent<Outline>();
-                    pillOutline.effectColor = new Color(0.769f, 0.824f, 0.902f, 0.85f);
-                    pillOutline.effectDistance = new Vector2(1f, -1f);
-                }
-                contextClueHeaderBg.color = new Color(0.933f, 0.953f, 0.980f, 1f);
-
-                contextClueHeaderButton = pillGo.AddComponent<Button>();
-                contextClueHeaderButton.targetGraphic = contextClueHeaderBg;
-                Navigation nav = contextClueHeaderButton.navigation;
-                nav.mode = Navigation.Mode.None;
-                contextClueHeaderButton.navigation = nav;
-                ColorBlock cb = contextClueHeaderButton.colors;
-                cb.normalColor = Color.white;
-                cb.highlightedColor = new Color(0.93f, 0.95f, 1f, 1f);
-                cb.pressedColor = new Color(0.86f, 0.90f, 0.98f, 1f);
-                cb.selectedColor = Color.white;
-                cb.fadeDuration = 0.08f;
-                contextClueHeaderButton.colors = cb;
-                contextClueHeaderButton.onClick.AddListener(() => ContextClueButtonClicked?.Invoke());
-
-                GameObject txtGo = new GameObject("Label", typeof(RectTransform));
-                txtGo.transform.SetParent(pillGo.transform, false);
-                RectTransform txtRt = txtGo.GetComponent<RectTransform>();
-                txtRt.anchorMin = Vector2.zero;
-                txtRt.anchorMax = Vector2.one;
-                txtRt.offsetMin = new Vector2(8f, 0f);
-                txtRt.offsetMax = new Vector2(-8f, 0f);
-
-                contextClueHeaderText = txtGo.AddComponent<Text>();
-                contextClueHeaderText.font = UIFontHelper.ResolveDefaultFont();
-                contextClueHeaderText.fontSize = 13;
-                contextClueHeaderText.alignment = TextAnchor.MiddleCenter;
-                contextClueHeaderText.raycastTarget = false;
-                contextClueHeaderText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            }
-        }
-
-        // 2. 构建上下文挂载弹窗 & 多义语义解读浮卡
-        Transform overlayRoot = ResolveOverlayRoot();
-        if (contextCluePopup == null)
-        {
-            contextCluePopup = ContextCluePopup.CreateUnder(overlayRoot, battleUISkin);
-            if (contextCluePopup != null)
-                contextCluePopup.ApplyAndRestartRequested += HandleContextClueApplyAndRestart;
-        }
-        if (clueInterpretationModal == null)
-        {
-            clueInterpretationModal = ClueInterpretationModal.CreateUnder(overlayRoot, battleUISkin);
-            if (clueInterpretationModal != null)
-                clueInterpretationModal.InterpretationConfirmed += HandleInterpretationConfirmed;
-        }
-
-        // 3. 构建聊天气泡直接提取上下文时的轻量 HUD Toast
-        if (hudToastRoot == null)
-        {
-            Transform toastParent = transform.Find("PopupOverlayRoot");
-            if (toastParent == null) toastParent = transform;
-
-            hudToastRoot = new GameObject("ContextClueHudToast", typeof(RectTransform));
-            hudToastRoot.transform.SetParent(toastParent, false);
-            RectTransform tRt = hudToastRoot.GetComponent<RectTransform>();
-            tRt.anchorMin = new Vector2(0.5f, 1f);
-            tRt.anchorMax = new Vector2(0.5f, 1f);
-            tRt.pivot = new Vector2(0.5f, 1f);
-            tRt.anchoredPosition = new Vector2(180f, -86f);
-            tRt.sizeDelta = new Vector2(460f, 40f);
-
-            Image tBg = hudToastRoot.AddComponent<Image>();
-            tBg.color = new Color(0.098f, 0.145f, 0.227f, 0.94f);
-            tBg.raycastTarget = false;
-
-            hudToastCg = hudToastRoot.AddComponent<CanvasGroup>();
-            hudToastCg.blocksRaycasts = false;
-
-            GameObject lblGo = new GameObject("Label", typeof(RectTransform));
-            lblGo.transform.SetParent(hudToastRoot.transform, false);
-            RectTransform lRt = lblGo.GetComponent<RectTransform>();
-            lRt.anchorMin = Vector2.zero;
-            lRt.anchorMax = Vector2.one;
-            lRt.offsetMin = new Vector2(16f, 0f);
-            lRt.offsetMax = new Vector2(-16f, 0f);
-
-            hudToastText = lblGo.AddComponent<Text>();
-            hudToastText.font = UIFontHelper.ResolveDefaultFont();
-            hudToastText.fontSize = 13;
-            hudToastText.color = Color.white;
-            hudToastText.alignment = TextAnchor.MiddleCenter;
-            hudToastText.raycastTarget = false;
-
-            hudToastRoot.SetActive(false);
-        }
-
-        RefreshContextClueHeaderButton();
-    }
-
     private void UpdateContextClueHeaderPosition(bool isBattle)
     {
         if (contextClueHeaderRect == null) return;
@@ -1284,7 +1092,6 @@ public class SessionHUDView : MonoBehaviour
         int mounted = ContextClueManager.MountedCount;
         int cost = ContextClueManager.ComputeMountedTurnCost(null);
 
-        contextClueHeaderText.font = UIFontHelper.ResolveDefaultFont();
 
         if (mounted > 0)
         {
@@ -1328,9 +1135,7 @@ public class SessionHUDView : MonoBehaviour
 
     public void ShowHudToast(string message)
     {
-        EnsureContextClueUi();
         if (hudToastRoot == null || hudToastText == null || string.IsNullOrWhiteSpace(message)) return;
-        hudToastText.font = UIFontHelper.ResolveDefaultFont();
         hudToastText.text = message;
         hudToastRoot.transform.SetAsLastSibling();
         hudToastRoot.SetActive(true);
@@ -1344,13 +1149,10 @@ public class SessionHUDView : MonoBehaviour
         {
             contextPillPopElapsed += dt;
             float t = Mathf.Clamp01(contextPillPopElapsed / 0.32f);
-            float s = 1f + Mathf.Sin(t * Mathf.PI) * 0.14f;
-            contextClueHeaderRect.localScale = new Vector3(s, s, 1f);
-            if (t >= 1f)
-            {
-                contextClueHeaderRect.localScale = Vector3.one;
-                contextPillPopElapsed = -1f;
-            }
+            Vector2 pos = contextClueHeaderRect.anchoredPosition;
+            pos.y = Mathf.Round(Mathf.Sin(t * Mathf.PI) * 4f);
+            contextClueHeaderRect.anchoredPosition = pos;
+            if (t >= 1f) contextPillPopElapsed = -1f;
         }
 
         if (hudToastTimer >= 0f && hudToastRoot != null)

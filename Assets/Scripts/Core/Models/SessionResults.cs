@@ -34,12 +34,14 @@ public sealed class DraftPacketPreview
     public CardColor PrimaryColor { get; set; }
     public bool IsMerged => Slots.Count >= 2;
     public List<DraftSlotPreview> Slots { get; } = new List<DraftSlotPreview>();
+    public int BarrierBefore { get; set; }
     public int DistanceBefore { get; set; }
     public int DistanceAfter { get; set; }
     public int BarrierDelta { get; set; }
     public int StabilityDelta { get; set; }
     public int RemainingTokensAfterPacket { get; set; }
     public bool ShieldApplied { get; set; }
+    public bool GrantsNextShield { get; set; }
     public bool TriggeredComplete { get; set; }
     public List<int> SkippedDangerTiles { get; } = new List<int>();
     public List<string> Notices { get; } = new List<string>();

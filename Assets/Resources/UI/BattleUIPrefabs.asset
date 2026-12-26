@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c8a17b959be485c4e9759c811eb77009, type: 3}
+  m_Name: BattleUIPrefabs
+  m_EditorClassIdentifier: 
+  defaultSkin: {fileID: 11400000, guid: a0e7b3ef2ef0a694b949bfd5ee3fd673, type: 2}
+  draftQueue: {fileID: 3312319645082430889, guid: f7524be3f212a9443b34438190c24938, type: 3}
+  partnerBuffs: {fileID: 7320713259953918785, guid: e38dc2fa610f90749a3550d7dbf48e5f, type: 3}
+  agentBuffs: {fileID: 7447497686284798594, guid: 932fbe590c6bcb74a8b8c13c13369873, type: 3}
+  tooltip: {fileID: 3931402395298518399, guid: 9c8df95103218044da4ccdc22452b2c0, type: 3}
+  header: {fileID: 8749431128621026890, guid: 805f14b882213ac4da5ad29000f927bd, type: 3}
+  toast: {fileID: 1004800919782007404, guid: 6333f95114106ff4c90b61fe2a04f22c, type: 3}
+  context: {fileID: 8338122757770972935, guid: 482e638daaac53845893b8931ae82d92, type: 3}
+  interpretation: {fileID: 4871290906236419925, guid: 1d2cd3c24ea518b41bd135ac2c5ad05c, type: 3}
+  comment: {fileID: 5113272265598531951, guid: 9ebc5df5a6c342b4983deac588457a24, type: 3}
+  pageClues: {fileID: 3657649038993345080, guid: 8a0f923058e4cf44d98a000a83557040, type: 3}

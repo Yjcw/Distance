@@ -23,12 +23,14 @@ public sealed class UIPool<T> where T : Component
         T prefab,
         Transform container,
         Action<T> onCreated = null,
-        Action<T> onDispose = null)
+        Action<T> onDispose = null,
+        bool preserveChildren = false)
     {
         this.prefab = prefab;
         this.container = container;
         this.onCreated = onCreated;
         this.onDispose = onDispose;
+        clearedInitialChildren = preserveChildren;
     }
 
     public bool IsValid => prefab != null && container != null;
@@ -47,28 +49,33 @@ public sealed class UIPool<T> where T : Component
     }
 
     /// <summary>获取第 index 个复用的激活项（不足则自动扩容）</summary>
-    public T Acquire(int index)
+    public T Acquire(int index) => AcquireAt(index, container, index);
+
+    // 混合布局允许同一个池的元素在不同分组之间移动，池索引与显示顺序相互独立。
+    public T AcquireAt(int index, Transform parent, int siblingIndex)
     {
-        if (!IsValid) return null;
+        if (!IsValid || parent == null) return null;
         EnsureInitialChildrenCleared();
 
         while (pool.Count <= index)
         {
-            T created = UnityEngine.Object.Instantiate(prefab, container);
+            T created = UnityEngine.Object.Instantiate(prefab, parent);
             onCreated?.Invoke(created);
             pool.Add(created);
         }
 
         if (pool[index] == null)
         {
-            T recreated = UnityEngine.Object.Instantiate(prefab, container);
+            T recreated = UnityEngine.Object.Instantiate(prefab, parent);
             onCreated?.Invoke(recreated);
             pool[index] = recreated;
         }
 
         T item = pool[index];
-        item.gameObject.SetActive(true);
-        item.transform.SetSiblingIndex(index);
+        Transform tr = item.transform;
+        if (tr.parent != parent) tr.SetParent(parent, false);
+        if (tr.GetSiblingIndex() != siblingIndex) tr.SetSiblingIndex(siblingIndex);
+        if (!item.gameObject.activeSelf) item.gameObject.SetActive(true);
         if (index + 1 > ActiveCount)
             ActiveCount = index + 1;
         return item;
@@ -86,7 +93,7 @@ public sealed class UIPool<T> where T : Component
         ActiveCount = Mathf.Max(0, activeCount);
         for (int i = ActiveCount; i < pool.Count; i++)
         {
-            if (pool[i] != null)
+            if (pool[i] != null && pool[i].gameObject.activeSelf)
                 pool[i].gameObject.SetActive(false);
         }
     }

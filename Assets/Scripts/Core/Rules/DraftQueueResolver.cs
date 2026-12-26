@@ -112,6 +112,7 @@ public static class DraftQueueResolver
             {
                 PacketIndex = p,
                 PrimaryColor = grp.PrimaryColor,
+                BarrierBefore = simBarrier,
                 DistanceBefore = simDistance
             };
 
@@ -333,6 +334,7 @@ public static class DraftQueueResolver
                 pktPreview.DistanceAfter = simDistance;
                 pktPreview.RemainingTokensAfterPacket = simTokens;
                 pktPreview.TriggeredComplete = packetTriggeredComplete;
+                pktPreview.GrantsNextShield = packetGrantsNextShield;
 
                 if (packetGrantsNextShield)
                     nextPacketShielded = true;
@@ -818,6 +820,10 @@ public static class DraftQueueResolver
         return group.Cards[0].Data.color;
     }
 
+    public static bool TriggersSequence(MessageSO data, bool first, bool last) =>
+        (data.sequenceRole == CardSequenceRole.Opener && first) ||
+        (data.sequenceRole == CardSequenceRole.Finisher && last);
+
     private static CardResolvedEffects ResolveCardEffects(
         MessageSO data,
         DistanceFitState rawFit,
@@ -844,10 +850,7 @@ public static class DraftQueueResolver
         if (isMerged && data.mergeBonusEffects != null && data.mergeBonusEffects.Count > 0)
             resolved.Effects.AddRange(data.mergeBonusEffects);
 
-        bool seqTriggered =
-            (data.sequenceRole == CardSequenceRole.Opener && isFirstPacket) ||
-            (data.sequenceRole == CardSequenceRole.Finisher && isLastPacket);
-        if (seqTriggered && data.sequenceBonusEffects != null && data.sequenceBonusEffects.Count > 0)
+        if (TriggersSequence(data, isFirstPacket, isLastPacket) && data.sequenceBonusEffects != null)
             resolved.Effects.AddRange(data.sequenceBonusEffects);
 
         return resolved;

@@ -30,6 +30,7 @@ public class SessionController : MonoBehaviour
 
     private readonly ConversationManager manager = new ConversationManager();
     private readonly List<int> draftQueueHandIndices = new List<int>(DraftQueueResolver.MaxDraftSlots);
+    private readonly List<int> hoverQueue = new List<int>(DraftQueueResolver.MaxDraftSlots);
     private int selectedStoryReplyIndex = -1;
     private int hoveredHandIndex = -1;
     private int? hoveredPreviewDistance;
@@ -489,12 +490,8 @@ public class SessionController : MonoBehaviour
             return;
         }
 
-        // 基于当前队列预计落点与心防校验是否解锁（允许先放破防卡再接 0 格真心底牌）
-        DraftQueuePreview curPrev = StateMachine.PreviewDraftQueue(draftQueueHandIndices);
-        int projDist = curPrev != null && curPrev.Slots.Count > 0 ? curPrev.PredictedDistance : ctx.CurrentDistance;
-        int projBarrier = curPrev != null && curPrev.Slots.Count > 0 ? curPrev.PredictedBarrierAfter : ctx.CurrentBarrier;
-        DistanceFitState fit = ctx.Hand[handIndex].Data.EvaluateFit(projDist, ctx.MaxDistance, projBarrier);
-        if (fit == DistanceFitState.Locked)
+        var candidate = new HandCardPreview(ctx, StateMachine.PreviewDraftQueue(draftQueueHandIndices), handIndex);
+        if (candidate.Fit == DistanceFitState.Locked)
         {
             if (hudView != null) hudView.ShowHudToast("该话术卡在当前预计距离或心防下暂未解锁");
             return;
@@ -922,155 +919,13 @@ public class SessionController : MonoBehaviour
         SessionContext ctx = StateMachine.Context;
         bool isAgentTurn = StateMachine.CurrentPhase == SessionPhase.AgentTurn && !IsPartnerTyping;
         DraftQueuePreview queuePreview = isAgentTurn ? StateMachine.PreviewDraftQueue(draftQueueHandIndices) : null;
-
-        int projDist = queuePreview != null && queuePreview.Slots.Count > 0 ? queuePreview.PredictedDistance : ctx.CurrentDistance;
-        int projBarrier = queuePreview != null && queuePreview.Slots.Count > 0 ? queuePreview.PredictedBarrierAfter : ctx.CurrentBarrier;
-        int projTokens = queuePreview != null && queuePreview.Slots.Count > 0 ? Mathf.Max(0, queuePreview.RemainingTokens) : ctx.CurrentTokens;
-
-        List<MessageCardDynamicContext> handDynamics = BuildHandDynamicContexts(ctx, queuePreview);
-        hudView.RefreshHand(ctx.Hand, projDist, ctx.MaxDistance, projBarrier, projTokens, draftQueueHandIndices, handDynamics);
+        hudView.RefreshHand(ctx, queuePreview);
         hudView.RefreshDraftQueue(queuePreview, isAgentTurn, queuePreview != null && queuePreview.CanCommit);
         hudView.RefreshBattleBuffs(ctx.BuildPartnerBuffDescriptors(), ctx.BuildAgentBuffDescriptors(queuePreview));
-        RefreshPreviewFromInteraction();
+        RefreshPreviewFromInteraction(queuePreview);
     }
 
-    /// <summary>
-    /// 基于 DraftQueueResolver 同源规则，为每张手牌实时计算：
-    /// 1. 是否可与草稿栏末位自动融合（显眼联动提示）；
-    /// 2. 合并/排列角色/上下文解读规则是否会带来临时数值改变（异色高亮显示）。
-    /// </summary>
-    private List<MessageCardDynamicContext> BuildHandDynamicContexts(SessionContext ctx, DraftQueuePreview queuePreview)
-    {
-        List<MessageCardDynamicContext> list = new List<MessageCardDynamicContext>(ctx.Hand.Count);
-        bool disableAutoMerge = ctx.HasClueRule(ClueBattleRuleType.DisableAutoMergeForPacketBonus);
-        bool absorbGray = ctx.HasClueRule(ClueBattleRuleType.AbsorbGrayNoise);
-        int bonusBarrierPerMerge = ctx.GetClueRuleTotalValue(ClueBattleRuleType.BonusBarrierPerMerge);
-        int mergeTokenRefund = ctx.GetClueRuleTotalValue(ClueBattleRuleType.MergeTokenRefund);
-        int absorbGrayValue = ctx.GetClueRuleTotalValue(ClueBattleRuleType.AbsorbGrayNoise);
-        bool queueFull = draftQueueHandIndices.Count >= DraftQueueResolver.MaxDraftSlots;
-
-        MessageSO tailCard = null;
-        bool tailAlreadyMerged = false;
-        if (draftQueueHandIndices.Count > 0)
-        {
-            int tailHandIdx = draftQueueHandIndices[draftQueueHandIndices.Count - 1];
-            if (tailHandIdx >= 0 && tailHandIdx < ctx.Hand.Count && ctx.Hand[tailHandIdx] != null)
-                tailCard = ctx.Hand[tailHandIdx].Data;
-            if (queuePreview != null && queuePreview.Packets.Count > 0)
-                tailAlreadyMerged = queuePreview.Packets[queuePreview.Packets.Count - 1].IsMerged;
-        }
-
-        for (int i = 0; i < ctx.Hand.Count; i++)
-        {
-            MessageCardDynamicContext dyn = new MessageCardDynamicContext
-            {
-                AbsorbGrayNoiseActive = absorbGray
-            };
-
-            MessageInstance inst = ctx.Hand[i];
-            MessageSO data = inst != null ? inst.Data : null;
-            if (data == null)
-            {
-                list.Add(dyn);
-                continue;
-            }
-
-            int queuedSlotIndex = draftQueueHandIndices.IndexOf(i);
-            if (queuedSlotIndex >= 0 && queuePreview != null)
-            {
-                // 已入队卡：从当前队列预览的所属 Packet 精确读取是否已触发合并 / 起手 / 收尾
-                DraftPacketPreview ownerPacket = null;
-                for (int p = 0; p < queuePreview.Packets.Count; p++)
-                {
-                    var pkt = queuePreview.Packets[p];
-                    for (int s = 0; s < pkt.Slots.Count; s++)
-                    {
-                        if (pkt.Slots[s].HandIndex == i)
-                        {
-                            ownerPacket = pkt;
-                            break;
-                        }
-                    }
-                    if (ownerPacket != null) break;
-                }
-
-                if (ownerPacket != null)
-                {
-                    if (ownerPacket.IsMerged)
-                    {
-                        dyn.MergeBonusWillTrigger = true;
-                        AccumulateEffectDeltas(data.mergeBonusEffects, ref dyn);
-                        // 仅在合并包中首张带心防或首张卡上标注额外解读破防/回费，避免整包重复叠加视觉误解
-                        if (ownerPacket.Slots.Count > 0 && ownerPacket.Slots[0].HandIndex == i)
-                        {
-                            if (bonusBarrierPerMerge > 0) dyn.BonusBarrierDelta -= bonusBarrierPerMerge;
-                            if (mergeTokenRefund > 0) dyn.BonusTokensDelta += mergeTokenRefund;
-                        }
-                        if (data.color == CardColor.Gray && absorbGrayValue > 0)
-                            dyn.BonusBarrierDelta -= absorbGrayValue;
-                    }
-
-                    bool isFirstPkt = ownerPacket.PacketIndex == 0;
-                    bool isLastPkt = ownerPacket.PacketIndex == queuePreview.Packets.Count - 1;
-                    if ((data.sequenceRole == CardSequenceRole.Opener && isFirstPkt) ||
-                        (data.sequenceRole == CardSequenceRole.Finisher && isLastPkt))
-                    {
-                        dyn.SequenceRoleWillTrigger = true;
-                        AccumulateEffectDeltas(data.sequenceBonusEffects, ref dyn);
-                    }
-                }
-            }
-            else
-            {
-                // 未入队手牌：检查点击排入草稿栏末尾时是否会立即融合！
-                if (!queueFull && tailCard != null && DraftQueueResolver.ShouldMergeAdjacent(tailCard, data, disableAutoMerge, absorbGray))
-                {
-                    dyn.CanMergeWithDraftTail = true;
-                    dyn.MergeBonusWillTrigger = true;
-                    AccumulateEffectDeltas(data.mergeBonusEffects, ref dyn);
-
-                    // 如果末尾原本是孤立单卡，点这张融合进来就会立刻激活【深度安抚】/【合并回费】
-                    if (!tailAlreadyMerged)
-                    {
-                        if (bonusBarrierPerMerge > 0) dyn.BonusBarrierDelta -= bonusBarrierPerMerge;
-                        if (mergeTokenRefund > 0) dyn.BonusTokensDelta += mergeTokenRefund;
-                    }
-                    if (data.color == CardColor.Gray && absorbGrayValue > 0)
-                        dyn.BonusBarrierDelta -= absorbGrayValue;
-                }
-
-                // 空草稿时，起手牌点击即为首个气泡，直接提示起手将生效
-                if (draftQueueHandIndices.Count == 0 && data.sequenceRole == CardSequenceRole.Opener)
-                {
-                    dyn.SequenceRoleWillTrigger = true;
-                    AccumulateEffectDeltas(data.sequenceBonusEffects, ref dyn);
-                }
-            }
-
-            list.Add(dyn);
-        }
-
-        return list;
-    }
-
-    private static void AccumulateEffectDeltas(List<SessionEffect> effects, ref MessageCardDynamicContext dyn)
-    {
-        if (effects == null) return;
-        for (int i = 0; i < effects.Count; i++)
-        {
-            SessionEffect eff = effects[i];
-            if (eff == null) continue;
-            switch (eff.type)
-            {
-                case SessionEffectType.ModifyBarrier: dyn.BonusBarrierDelta += eff.amount; break;
-                case SessionEffectType.ModifyDistance: dyn.BonusDistanceDelta += eff.amount; break;
-                case SessionEffectType.ModifyStability: dyn.BonusStabilityDelta += eff.amount; break;
-                case SessionEffectType.ModifyTokens: dyn.BonusTokensDelta += eff.amount; break;
-            }
-        }
-    }
-
-    private void RefreshPreviewFromInteraction()
+    private void RefreshPreviewFromInteraction(DraftQueuePreview current = null)
     {
         if (hudView == null || ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle || StateMachine == null)
             return;
@@ -1082,21 +937,23 @@ public class SessionController : MonoBehaviour
 
         if (isAgentTurn)
         {
-            List<int> simList = new List<int>(draftQueueHandIndices);
-            if (hoveredHandIndex >= 0 && hoveredHandIndex < ctx.Hand.Count &&
-                !simList.Contains(hoveredHandIndex) && simList.Count < DraftQueueResolver.MaxDraftSlots)
+            bool append = hoveredHandIndex >= 0 && hoveredHandIndex < ctx.Hand.Count &&
+                !draftQueueHandIndices.Contains(hoveredHandIndex) && draftQueueHandIndices.Count < DraftQueueResolver.MaxDraftSlots;
+            var preview = current;
+            if (append)
             {
-                simList.Add(hoveredHandIndex);
+                hoverQueue.Clear();
+                hoverQueue.AddRange(draftQueueHandIndices);
+                hoverQueue.Add(hoveredHandIndex);
+                preview = StateMachine.PreviewDraftQueue(hoverQueue);
             }
+            else if (preview == null && draftQueueHandIndices.Count > 0)
+                preview = StateMachine.PreviewDraftQueue(draftQueueHandIndices);
 
-            if (simList.Count > 0)
+            if (preview != null && preview.Slots.Count > 0 && !(append && preview.HasLockedCard))
             {
-                DraftQueuePreview prev = StateMachine.PreviewDraftQueue(simList);
-                if (prev != null)
-                {
-                    hoveredPreviewDistance = prev.PredictedDistance;
-                    previewTokenSpend = Mathf.Max(0, ctx.CurrentTokens - prev.RemainingTokens);
-                }
+                hoveredPreviewDistance = preview.PredictedDistance;
+                previewTokenSpend = Mathf.Max(0, ctx.CurrentTokens - preview.RemainingTokens);
             }
         }
 

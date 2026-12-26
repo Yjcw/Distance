@@ -110,10 +110,13 @@ public class InlineClueTextHighlighter : MonoBehaviour, IPointerMoveHandler, IPo
         {
             Clear();
             if (targetText != null)
-                targetText.text = rawSourceText;
+                targetText.text = rawText ?? string.Empty;
             return;
         }
 
+        // 复用到另一条含线索的文本时，先清掉上一条的命中区域，等待新布局完成。
+        hitSegments.Clear();
+        HideAllOverlayRects();
         RebuildRichText();
     }
 

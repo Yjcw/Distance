@@ -101,14 +101,12 @@ public class ExternalLinkPopup : MonoBehaviour
     [SerializeField] private CanvasGroup toastCanvasGroup;
     [SerializeField] private Text toastText;
 
-    private readonly List<GameObject> spawnedComments = new List<GameObject>();
-    private readonly List<(Text label, string rawTemplate)> dynamicCommentTimeLabels = new List<(Text, string)>();
+    private UIPool<ExternalCommentView> comments;
+    private readonly Dictionary<string, ExternalCommentView.Vote> votes = new Dictionary<string, ExternalCommentView.Vote>();
     private readonly HashSet<string> likedIds = new HashSet<string>();
     private readonly HashSet<string> dislikedIds = new HashSet<string>();
     private readonly HashSet<string> bookmarkedIds = new HashSet<string>();
     private readonly HashSet<string> visitedIds = new HashSet<string>();
-    private readonly HashSet<string> likedCommentKeys = new HashSet<string>();
-    private readonly HashSet<string> dislikedCommentKeys = new HashSet<string>();
 
     private ExternalLinkEntry currentEntry;
     private ExternalLinkTheme currentTheme;
@@ -157,15 +155,6 @@ public class ExternalLinkPopup : MonoBehaviour
 
     private bool isScrollingToComments;
 
-    // 程序化抗锯齿圆角/圆形 Sprite 缓存（用于网友彩色首字头像）
-    private static Sprite cachedCircleSprite;
-
-    private static readonly Color CommentBgColor = new Color(0.961f, 0.973f, 0.988f, 1f);
-    private static readonly Color CommentDividerColor = new Color(0.898f, 0.922f, 0.953f, 1f);
-    private static readonly Color CommentAuthorColor = new Color(0.118f, 0.149f, 0.204f, 1f);
-    private static readonly Color CommentTimeColor = new Color(0.510f, 0.557f, 0.635f, 1f);
-    private static readonly Color CommentBodyColor = new Color(0.176f, 0.216f, 0.286f, 1f);
-
     private static readonly Color ActionIdleBg = new Color(0.945f, 0.957f, 0.978f, 1f);
     private static readonly Color ActionIdleFg = new Color(0.369f, 0.412f, 0.486f, 1f);
     private static readonly Color LikeActiveBg = new Color(0.992f, 0.918f, 0.945f, 1f);
@@ -174,29 +163,6 @@ public class ExternalLinkPopup : MonoBehaviour
     private static readonly Color DislikeActiveFg = new Color(0.247f, 0.298f, 0.396f, 1f);
     private static readonly Color BookmarkActiveBg = new Color(0.996f, 0.957f, 0.875f, 1f);
     private static readonly Color BookmarkActiveFg = new Color(0.847f, 0.576f, 0.086f, 1f);
-    private static readonly Color CommentLikeActiveFg = new Color(0.231f, 0.510f, 0.965f, 1f);
-
-    private static readonly Color[] AvatarPalette =
-    {
-        new Color(0.357f, 0.549f, 0.847f, 1f), // 雾蓝
-        new Color(0.220f, 0.643f, 0.588f, 1f), // 鼠尾草青
-        new Color(0.835f, 0.514f, 0.329f, 1f), // 暖杏橙
-        new Color(0.576f, 0.467f, 0.788f, 1f), // 丁香紫
-        new Color(0.816f, 0.431f, 0.537f, 1f), // 柔和玫粉
-        new Color(0.416f, 0.545f, 0.659f, 1f), // 灰钢蓝
-    };
-
-    private static readonly string[] NetizenAvatarPool =
-    {
-        "UI/CommentAvatars/Avatar_Net_Cat",
-        "UI/CommentAvatars/Avatar_Net_Duck",
-        "UI/CommentAvatars/Avatar_Net_Tea",
-        "UI/CommentAvatars/Avatar_Net_Moon",
-        "UI/CommentAvatars/Avatar_Net_Frog",
-        "UI/CommentAvatars/Avatar_Net_Shiba",
-        "UI/CommentAvatars/Avatar_Net_Umbrella",
-        "UI/CommentAvatars/Avatar_Net_PixelBot",
-    };
 
     public bool IsVisible => popupRoot != null && popupRoot.activeSelf && !isClosingAnim;
 
@@ -243,7 +209,7 @@ public class ExternalLinkPopup : MonoBehaviour
         GameEventBus.Subscribe<ExternalLinkClickedEvent>(HandleExternalLinkClicked);
         GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleClueCollectedEvent);
         GameClockService.ClockChanged += RefreshDynamicTimes;
-        EnsurePageCluesChip();
+        InitializeLinkViews();
         HideImmediate();
     }
 
@@ -252,6 +218,7 @@ public class ExternalLinkPopup : MonoBehaviour
         GameEventBus.Unsubscribe<ExternalLinkClickedEvent>(HandleExternalLinkClicked);
         GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleClueCollectedEvent);
         GameClockService.ClockChanged -= RefreshDynamicTimes;
+        comments?.Dispose();
         if (dragBarHandle != null)
         {
             dragBarHandle.Dragged -= HandleWindowDragged;
@@ -286,9 +253,7 @@ public class ExternalLinkPopup : MonoBehaviour
             if (windowCanvasGroup != null) windowCanvasGroup.alpha = ease;
             if (windowRect != null)
             {
-                float s = Mathf.Lerp(0.94f, 1f, ease);
-                windowRect.localScale = new Vector3(s, s, 1f);
-                windowRect.anchoredPosition = windowTargetPos + new Vector2(0f, Mathf.Lerp(-16f, 0f, ease));
+                windowRect.anchoredPosition = windowTargetPos + new Vector2(0f, Mathf.Round(Mathf.Lerp(-16f, 0f, ease)));
             }
             if (t >= 1f) isOpeningAnim = false;
         }
@@ -301,9 +266,7 @@ public class ExternalLinkPopup : MonoBehaviour
             if (windowCanvasGroup != null) windowCanvasGroup.alpha = inv;
             if (windowRect != null)
             {
-                float s = Mathf.Lerp(1f, 0.95f, t);
-                windowRect.localScale = new Vector3(s, s, 1f);
-                windowRect.anchoredPosition = windowTargetPos + new Vector2(0f, Mathf.Lerp(0f, -10f, t));
+                windowRect.anchoredPosition = windowTargetPos + new Vector2(0f, Mathf.Round(Mathf.Lerp(0f, -10f, t)));
             }
             if (t >= 1f)
             {
@@ -559,7 +522,7 @@ public class ExternalLinkPopup : MonoBehaviour
             Vector2 targetSize = isMaximized ? MaximizedWindowSize : ClampWindowSize(savedNormalSize);
             windowRect.sizeDelta = targetSize;
             windowTargetPos = isMaximized ? Vector2.zero : ClampWindowPosition(savedNormalPos, targetSize);
-            windowRect.localScale = new Vector3(0.94f, 0.94f, 1f);
+            windowRect.localScale = Vector3.one;
             windowRect.anchoredPosition = windowTargetPos + new Vector2(0f, -16f);
         }
 
@@ -789,7 +752,7 @@ public class ExternalLinkPopup : MonoBehaviour
         hoverClueStatusHint = null;
         RefreshInteractionButtons();
         RefreshPageCluesChip();
-        RebuildComments(entry, uiFont, narrativeFont);
+        RebuildComments(entry, uiFont);
 
         if (statusBarRightText != null)
         {
@@ -797,9 +760,11 @@ public class ExternalLinkPopup : MonoBehaviour
             statusBarRightText.text = "拖标题栏移动 · 拖右下角缩放 · Esc 关闭";
         }
 
-        Canvas.ForceUpdateCanvases();
-        if (scrollRect != null)
-            scrollRect.verticalNormalizedPosition = 1f;
+        if (scrollRect != null && scrollRect.content != null)
+        {
+            scrollRect.StopMovement();
+            scrollRect.content.anchoredPosition = Vector2.zero;
+        }
     }
 
     private void RefreshInteractionButtons()
@@ -1002,68 +967,31 @@ public class ExternalLinkPopup : MonoBehaviour
             : $"已通过安全连接加载 · {host}";
     }
 
-    private void EnsurePageCluesChip()
+    private void InitializeLinkViews()
     {
-        if (pageCluesButton != null || shareButton == null || shareButton.transform.parent == null) return;
-
-        Transform actionBar = shareButton.transform.parent;
-        GameObject chipGo = new GameObject("Btn_PageClues", typeof(RectTransform));
-        chipGo.transform.SetParent(actionBar, false);
-        RectTransform chipRt = chipGo.GetComponent<RectTransform>();
-        chipRt.sizeDelta = new Vector2(150f, 32f);
-
-        pageCluesBg = chipGo.AddComponent<Image>();
-        Image shareBg = shareButton.GetComponent<Image>();
-        if (shareBg != null && shareBg.sprite != null)
+        var ui = Resources.Load<BattleUIPrefabs>("UI/BattleUIPrefabs");
+        if (ui == null || ui.comment == null || ui.pageClues == null)
         {
-            pageCluesBg.sprite = shareBg.sprite;
-            pageCluesBg.type = shareBg.type;
+            Debug.LogError("请检查 BattleUIPrefabs 的外链评论和线索按钮引用。", this);
+            return;
         }
-        pageCluesBg.color = new Color(0.996f, 0.953f, 0.780f, 1f);
+        if (commentsContentRoot != null)
+            comments = new UIPool<ExternalCommentView>(ui.comment, commentsContentRoot,
+                onCreated: row => row.Initialize(votes, thumbUpOutlineSprite, thumbUpFilledSprite, thumbDownOutlineSprite, thumbDownFilledSprite,
+                    HandleInlineClueClicked, HandleInlineClueHovered, ShowReplyNotice));
 
-        pageCluesButton = chipGo.AddComponent<Button>();
-        pageCluesButton.targetGraphic = pageCluesBg;
-        DisableNav(pageCluesButton);
-        ColorBlock cb = pageCluesButton.colors;
-        cb.normalColor = Color.white;
-        cb.highlightedColor = new Color(0.96f, 0.94f, 0.90f, 1f);
-        cb.pressedColor = new Color(0.90f, 0.87f, 0.80f, 1f);
-        cb.selectedColor = Color.white;
-        cb.fadeDuration = 0.08f;
-        pageCluesButton.colors = cb;
+        if (shareButton == null) return;
+        pageCluesButton = Instantiate(ui.pageClues, shareButton.transform.parent);
+        pageCluesBg = pageCluesButton.image;
+        pageCluesLabel = pageCluesButton.GetComponentInChildren<Text>(true);
         pageCluesButton.onClick.AddListener(HandlePageCluesChipClicked);
-
-        HorizontalLayoutGroup hlg = chipGo.AddComponent<HorizontalLayoutGroup>();
-        hlg.padding = new RectOffset(14, 14, 0, 0);
-        hlg.childAlignment = TextAnchor.MiddleCenter;
-        hlg.childControlWidth = true;
-        hlg.childControlHeight = true;
-        hlg.childForceExpandWidth = false;
-        hlg.childForceExpandHeight = false;
-
-        ContentSizeFitter csf = chipGo.AddComponent<ContentSizeFitter>();
-        csf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-        csf.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
-
-        LayoutElement le = chipGo.AddComponent<LayoutElement>();
-        le.minHeight = 32f;
-        le.preferredHeight = 32f;
-
-        GameObject lblGo = new GameObject("Label", typeof(RectTransform));
-        lblGo.transform.SetParent(chipGo.transform, false);
-        pageCluesLabel = lblGo.AddComponent<Text>();
-        pageCluesLabel.font = UIFontHelper.ResolveDefaultFont();
-        pageCluesLabel.fontSize = 13;
-        pageCluesLabel.alignment = TextAnchor.MiddleCenter;
-        pageCluesLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
-        pageCluesLabel.raycastTarget = false;
-
-        chipGo.SetActive(false);
+        pageCluesButton.gameObject.SetActive(false);
     }
+
+    private void ShowReplyNotice() => ShowToast("当前终端仅限只读浏览，暂不支持发表评论回复");
 
     private void RefreshPageCluesChip()
     {
-        EnsurePageCluesChip();
         if (pageCluesButton == null || currentEntry == null) return;
 
         ContextClueManager.CountCollectedInLink(currentEntry, out int collected, out int total);
@@ -1080,7 +1008,6 @@ public class ExternalLinkPopup : MonoBehaviour
         }
         if (pageCluesLabel != null)
         {
-            pageCluesLabel.font = UIFontHelper.ResolveDefaultFont();
             pageCluesLabel.color = allDone
                 ? new Color(0.016f, 0.471f, 0.341f, 1f)
                 : new Color(0.706f, 0.325f, 0.035f, 1f);
@@ -1170,467 +1097,28 @@ public class ExternalLinkPopup : MonoBehaviour
             string rawMeta = string.IsNullOrEmpty(currentEntry.publishTime) ? "刚刚 · 公开可见" : currentEntry.publishTime;
             authorMetaText.text = GameClockService.FormatDynamicTimeExpression(rawMeta);
         }
-        for (int i = 0; i < dynamicCommentTimeLabels.Count; i++)
-        {
-            var item = dynamicCommentTimeLabels[i];
-            if (item.label != null)
-                item.label.text = GameClockService.FormatDynamicTimeExpression(item.rawTemplate);
-        }
+        if (comments == null) return;
+        for (int i = 0; i < comments.ActiveCount; i++)
+            comments.Items[i].RefreshTime();
     }
 
-    #region 现实社媒 / 论坛级评论区（彩色首字头像 + 身份标 + 单条评论赞/踩/回复）
-
-    private void RebuildComments(ExternalLinkEntry entry, Font uiFont, Font narrativeFont)
+    private void RebuildComments(ExternalLinkEntry entry, Font uiFont)
     {
-        for (int i = 0; i < spawnedComments.Count; i++)
+        int used = 0;
+        if (comments != null && entry.comments != null)
         {
-            if (spawnedComments[i] != null)
-                Destroy(spawnedComments[i]);
-        }
-        spawnedComments.Clear();
-        dynamicCommentTimeLabels.Clear();
-
-        ExternalLinkComment[] comments = entry != null ? entry.comments : null;
-        bool hasComments = comments != null && comments.Length > 0 && commentsContentRoot != null;
-        if (commentsHeaderRoot != null)
-            commentsHeaderRoot.SetActive(hasComments);
-        if (commentsHeaderText != null && hasComments)
-        {
-            commentsHeaderText.font = uiFont;
-            commentsHeaderText.fontSize = 17;
-            string prefix = string.IsNullOrEmpty(currentTheme.CommentsHeaderPrefix) ? "全部评论" : currentTheme.CommentsHeaderPrefix;
-            commentsHeaderText.text = $"{prefix}（{comments.Length}）";
-        }
-
-        if (!hasComments) return;
-
-        Sprite circleSp = GetOrCreateCircleSprite();
-        bool isForum = currentTheme.Category == ExternalLinkCategory.Forum;
-
-        for (int i = 0; i < comments.Length; i++)
-        {
-            ExternalLinkComment c = comments[i];
-            if (c == null) continue;
-
-            string commentKey = $"{entry.id}::c{i}";
-            string rawAuthor = string.IsNullOrWhiteSpace(c.authorName) ? "匿名网友" : c.authorName.Trim();
-            bool isAuthorBadge = c.isAuthor
-                || rawAuthor.Contains("作者")
-                || rawAuthor.Contains("楼主")
-                || (!string.IsNullOrWhiteSpace(entry.authorName) && rawAuthor == entry.authorName.Trim());
-            string displayAuthor = CleanAuthorDisplayName(rawAuthor, isAuthorBadge);
-            int baseLikes = c.likeCount > 0 ? c.likeCount : ComputeDefaultCommentLikes(commentKey, c.content);
-
-            // 评论外卡：水平两栏（左：40px 网友趣味/彩色圆形头像，右：昵称/正文/互动条）
-            GameObject card = new GameObject($"Comment_{i}", typeof(RectTransform));
-            card.transform.SetParent(commentsContentRoot, false);
-            Image cardBg = card.AddComponent<Image>();
-            cardBg.color = CommentBgColor;
-            cardBg.raycastTarget = false;
-
-            HorizontalLayoutGroup cardHlg = card.AddComponent<HorizontalLayoutGroup>();
-            cardHlg.padding = new RectOffset(18, 18, 15, 14);
-            cardHlg.spacing = 14f;
-            cardHlg.childAlignment = TextAnchor.UpperLeft;
-            cardHlg.childControlWidth = true;
-            cardHlg.childControlHeight = true;
-            cardHlg.childForceExpandWidth = false;
-            cardHlg.childForceExpandHeight = false;
-
-            // 左列：趣味/彩蛋网友头像（或莫兰迪首字圆形头像）
-            GameObject avGo = new GameObject("Avatar", typeof(RectTransform));
-            avGo.transform.SetParent(card.transform, false);
-            LayoutElement avLe = avGo.AddComponent<LayoutElement>();
-            avLe.preferredWidth = 40f;
-            avLe.preferredHeight = 40f;
-            avLe.minWidth = 40f;
-            avLe.minHeight = 40f;
-            avLe.flexibleWidth = 0f;
-            avLe.flexibleHeight = 0f;
-
-            Image avImg = avGo.AddComponent<Image>();
-            avImg.raycastTarget = false;
-            avImg.preserveAspect = true;
-
-            Sprite cuteAvatar = ResolveCommentAvatar(c, displayAuthor, commentKey);
-            if (cuteAvatar != null)
+            for (int i = 0; i < entry.comments.Length; i++)
             {
-                avImg.sprite = cuteAvatar;
-                avImg.color = Color.white;
-            }
-            else
-            {
-                avImg.sprite = circleSp;
-                avImg.color = isAuthorBadge ? currentTheme.AccentColor : PickAvatarColor(displayAuthor);
-
-                Text avInitial = CreateCommentText("Initial", avGo.transform, uiFont, 16, FontStyle.Normal, Color.white, ExtractAvatarInitial(displayAuthor));
-                avInitial.alignment = TextAnchor.MiddleCenter;
-                avInitial.horizontalOverflow = HorizontalWrapMode.Overflow;
-                RectTransform avTxtRt = avInitial.rectTransform;
-                avTxtRt.anchorMin = Vector2.zero;
-                avTxtRt.anchorMax = Vector2.one;
-                avTxtRt.offsetMin = Vector2.zero;
-                avTxtRt.offsetMax = Vector2.zero;
-            }
-
-            // 右列：垂直排版（顶行署名 + 正文 + 底部互动栏）
-            GameObject rightCol = new GameObject("RightCol", typeof(RectTransform));
-            rightCol.transform.SetParent(card.transform, false);
-            LayoutElement rightLe = rightCol.AddComponent<LayoutElement>();
-            rightLe.flexibleWidth = 1f;
-
-            VerticalLayoutGroup rightVlg = rightCol.AddComponent<VerticalLayoutGroup>();
-            rightVlg.spacing = 7f;
-            rightVlg.childControlWidth = true;
-            rightVlg.childControlHeight = true;
-            rightVlg.childForceExpandWidth = true;
-            rightVlg.childForceExpandHeight = false;
-
-            // 1. 顶行：昵称 + 清晰的横向作者/楼主胶囊徽章 + 时间 + (论坛楼层号)
-            GameObject hdr = new GameObject("Header", typeof(RectTransform));
-            hdr.transform.SetParent(rightCol.transform, false);
-            HorizontalLayoutGroup hlg = hdr.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 9f;
-            hlg.childAlignment = TextAnchor.MiddleLeft;
-            hlg.childControlWidth = true;
-            hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = false;
-            hlg.childForceExpandHeight = false;
-
-            Text authorTxt = CreateCommentText("Author", hdr.transform, uiFont, 15, FontStyle.Normal, CommentAuthorColor, displayAuthor);
-            authorTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-
-            if (isAuthorBadge)
-            {
-                GameObject badgeGo = new GameObject("AuthorBadge", typeof(RectTransform));
-                badgeGo.transform.SetParent(hdr.transform, false);
-                Image badgeImg = badgeGo.AddComponent<Image>();
-                badgeImg.color = currentTheme.BadgeBg;
-                badgeImg.raycastTarget = false;
-
-                HorizontalLayoutGroup bh = badgeGo.AddComponent<HorizontalLayoutGroup>();
-                bh.padding = new RectOffset(8, 8, 2, 2);
-                bh.childAlignment = TextAnchor.MiddleCenter;
-                bh.childControlWidth = true;
-                bh.childControlHeight = true;
-                bh.childForceExpandWidth = false;
-                bh.childForceExpandHeight = false;
-
-                Text badgeTxt = CreateCommentText("BadgeLabel", badgeGo.transform, uiFont, 11, FontStyle.Normal, currentTheme.BadgeFg, isForum ? "楼主" : "作者");
-                badgeTxt.alignment = TextAnchor.MiddleCenter;
-                badgeTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-                LayoutElement badgeLe = badgeGo.AddComponent<LayoutElement>();
-                badgeLe.minHeight = 20f;
-                badgeLe.preferredHeight = 20f;
-                badgeLe.minWidth = 38f;
-            }
-
-            string rawCommentTime = c.timeText ?? string.Empty;
-            Text timeTxt = CreateCommentText("Time", hdr.transform, uiFont, 13, FontStyle.Normal, CommentTimeColor, GameClockService.FormatDynamicTimeExpression(rawCommentTime));
-            timeTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            dynamicCommentTimeLabels.Add((timeTxt, rawCommentTime));
-
-            if (isForum)
-            {
-                GameObject spacer = new GameObject("Spacer", typeof(RectTransform));
-                spacer.transform.SetParent(hdr.transform, false);
-                spacer.AddComponent<LayoutElement>().flexibleWidth = 1f;
-                Text floorTxt = CreateCommentText("Floor", hdr.transform, uiFont, 12, FontStyle.Normal, CommentTimeColor, $"#{i + 1}");
-                floorTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            }
-
-            // 2. 评论正文（思源宋体 17px，清晰易读；支持 [[clue:id|高亮文案]] 点击提取）
-            Text body = CreateCommentText("Body", rightCol.transform, narrativeFont, 17, FontStyle.Normal, CommentBodyColor, c.content);
-            body.lineSpacing = 1.38f;
-            if (ContextClueRegistry.ContainsClueMarkup(c.content))
-            {
-                InlineClueTextHighlighter cHl = body.gameObject.AddComponent<InlineClueTextHighlighter>();
-                string commentSrc = $"{displayAuthor} · 评论区";
-                cHl.Bind(c.content, commentSrc, entry.id, HandleInlineClueClicked, HandleInlineClueHovered);
-            }
-
-            // 3. 评论底部互动栏（👍 赞 N · 👎 踩 · 回复）
-            GameObject actionsRow = new GameObject("CommentActions", typeof(RectTransform));
-            actionsRow.transform.SetParent(rightCol.transform, false);
-            HorizontalLayoutGroup actHlg = actionsRow.AddComponent<HorizontalLayoutGroup>();
-            actHlg.padding = new RectOffset(0, 0, 3, 0);
-            actHlg.spacing = 14f;
-            actHlg.childAlignment = TextAnchor.MiddleLeft;
-            actHlg.childControlWidth = true;
-            actHlg.childControlHeight = true;
-            actHlg.childForceExpandWidth = false;
-            actHlg.childForceExpandHeight = false;
-
-            // 3a. 单条评论点赞按钮
-            CreateCommentMiniAction(
-                actionsRow.transform,
-                "Btn_CommentLike",
-                uiFont,
-                thumbUpOutlineSprite,
-                out Button cLikeBtn,
-                out Image cLikeIcon,
-                out Text cLikeText);
-
-            // 3b. 单条评论点踩按钮
-            CreateCommentMiniAction(
-                actionsRow.transform,
-                "Btn_CommentDislike",
-                uiFont,
-                thumbDownOutlineSprite,
-                out Button cDislikeBtn,
-                out Image cDislikeIcon,
-                out Text cDislikeText);
-
-            // 3c. 单条评论回复按钮
-            CreateCommentMiniAction(
-                actionsRow.transform,
-                "Btn_CommentReply",
-                uiFont,
-                null,
-                out Button cReplyBtn,
-                out _,
-                out Text cReplyText);
-            cReplyText.text = "回复";
-            cReplyText.color = CommentTimeColor;
-
-            System.Action refreshCommentRow = () =>
-            {
-                bool liked = likedCommentKeys.Contains(commentKey);
-                bool disliked = dislikedCommentKeys.Contains(commentKey);
-                int count = baseLikes + (liked ? 1 : 0);
-
-                if (cLikeIcon != null)
-                {
-                    Sprite sp = liked && thumbUpFilledSprite != null ? thumbUpFilledSprite : thumbUpOutlineSprite;
-                    if (sp != null) cLikeIcon.sprite = sp;
-                    cLikeIcon.color = liked ? CommentLikeActiveFg : CommentTimeColor;
-                }
-                cLikeText.text = count > 0 ? $"赞 {count}" : "赞";
-                cLikeText.color = liked ? CommentLikeActiveFg : CommentTimeColor;
-
-                if (cDislikeIcon != null)
-                {
-                    Sprite sp = disliked && thumbDownFilledSprite != null ? thumbDownFilledSprite : thumbDownOutlineSprite;
-                    if (sp != null) cDislikeIcon.sprite = sp;
-                    cDislikeIcon.color = disliked ? DislikeActiveFg : CommentTimeColor;
-                }
-                cDislikeText.text = disliked ? "已踩" : "踩";
-                cDislikeText.color = disliked ? DislikeActiveFg : CommentTimeColor;
-            };
-
-            refreshCommentRow();
-
-            cLikeBtn.onClick.AddListener(() =>
-            {
-                if (likedCommentKeys.Contains(commentKey))
-                    likedCommentKeys.Remove(commentKey);
-                else
-                {
-                    likedCommentKeys.Add(commentKey);
-                    dislikedCommentKeys.Remove(commentKey);
-                }
-                refreshCommentRow();
-            });
-
-            cDislikeBtn.onClick.AddListener(() =>
-            {
-                if (dislikedCommentKeys.Contains(commentKey))
-                    dislikedCommentKeys.Remove(commentKey);
-                else
-                {
-                    dislikedCommentKeys.Add(commentKey);
-                    likedCommentKeys.Remove(commentKey);
-                }
-                refreshCommentRow();
-            });
-
-            cReplyBtn.onClick.AddListener(() =>
-            {
-                ShowToast("当前终端仅限只读浏览，暂不支持发表评论回复");
-            });
-
-            spawnedComments.Add(card);
-        }
-    }
-
-    private static void CreateCommentMiniAction(
-        Transform parent,
-        string name,
-        Font uiFont,
-        Sprite iconSprite,
-        out Button button,
-        out Image iconImage,
-        out Text labelText)
-    {
-        GameObject go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(parent, false);
-        Image hitBg = go.AddComponent<Image>();
-        // ColorTint 会乘以 targetGraphic.color，底图必须为纯白，透明态交给 normalColor 控制！
-        hitBg.color = Color.white;
-
-        button = go.AddComponent<Button>();
-        button.targetGraphic = hitBg;
-        DisableNav(button);
-        ColorBlock cb = button.colors;
-        cb.normalColor = new Color(1f, 1f, 1f, 0f);
-        cb.highlightedColor = new Color(0.859f, 0.898f, 0.957f, 0.90f);
-        cb.pressedColor = new Color(0.769f, 0.824f, 0.914f, 1f);
-        cb.selectedColor = cb.normalColor;
-        cb.fadeDuration = 0.08f;
-        button.colors = cb;
-
-        HorizontalLayoutGroup hlg = go.AddComponent<HorizontalLayoutGroup>();
-        hlg.padding = new RectOffset(6, 7, 3, 3);
-        hlg.spacing = 5f;
-        hlg.childAlignment = TextAnchor.MiddleLeft;
-        hlg.childControlWidth = true;
-        hlg.childControlHeight = true;
-        hlg.childForceExpandWidth = false;
-        hlg.childForceExpandHeight = false;
-
-        iconImage = null;
-        if (iconSprite != null)
-        {
-            GameObject icGo = new GameObject("Icon", typeof(RectTransform));
-            icGo.transform.SetParent(go.transform, false);
-            LayoutElement icLe = icGo.AddComponent<LayoutElement>();
-            icLe.preferredWidth = 14f;
-            icLe.preferredHeight = 14f;
-            icLe.minWidth = 14f;
-            icLe.minHeight = 14f;
-            iconImage = icGo.AddComponent<Image>();
-            iconImage.sprite = iconSprite;
-            iconImage.preserveAspect = true;
-            iconImage.raycastTarget = false;
-        }
-
-        labelText = CreateCommentText("Label", go.transform, uiFont, 13, FontStyle.Normal, CommentTimeColor, string.Empty);
-    }
-
-    private static Sprite GetOrCreateCircleSprite()
-    {
-        if (cachedCircleSprite != null) return cachedCircleSprite;
-        const int sz = 64;
-        Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
-        tex.wrapMode = TextureWrapMode.Clamp;
-        float center = (sz - 1) * 0.5f;
-        float radius = sz * 0.5f - 1f;
-        Color[] pixels = new Color[sz * sz];
-        for (int y = 0; y < sz; y++)
-        {
-            for (int x = 0; x < sz; x++)
-            {
-                float dist = Mathf.Sqrt((x - center) * (x - center) + (y - center) * (y - center));
-                float alpha = Mathf.Clamp01(radius - dist + 0.5f);
-                pixels[y * sz + x] = new Color(1f, 1f, 1f, alpha);
+                if (entry.comments[i] != null)
+                    comments.Acquire(used++).Bind(entry, i, currentTheme);
             }
         }
-        tex.SetPixels(pixels);
-        tex.Apply();
-        cachedCircleSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
-        return cachedCircleSprite;
+        comments?.ReleaseRest(used);
+        if (commentsHeaderRoot != null) commentsHeaderRoot.SetActive(used > 0);
+        if (commentsHeaderText == null || used == 0) return;
+        commentsHeaderText.font = uiFont;
+        commentsHeaderText.fontSize = 17;
+        string prefix = string.IsNullOrEmpty(currentTheme.CommentsHeaderPrefix) ? "全部评论" : currentTheme.CommentsHeaderPrefix;
+        commentsHeaderText.text = $"{prefix}（{used}）";
     }
-
-    private static string CleanAuthorDisplayName(string rawAuthor, bool hasAuthorBadge)
-    {
-        if (string.IsNullOrWhiteSpace(rawAuthor)) return "匿名网友";
-        string cleaned = rawAuthor.Trim();
-        if (hasAuthorBadge)
-        {
-            cleaned = cleaned
-                .Replace("（作者回复）", "")
-                .Replace("(作者回复)", "")
-                .Replace("（作者）", "")
-                .Replace("(作者)", "")
-                .Replace("（楼主）", "")
-                .Replace("(楼主)", "")
-                .Trim();
-        }
-        return string.IsNullOrEmpty(cleaned) ? rawAuthor.Trim() : cleaned;
-    }
-
-    private static Sprite ResolveCommentAvatar(ExternalLinkComment comment, string displayAuthor, string commentKey)
-    {
-        if (comment != null && !string.IsNullOrWhiteSpace(comment.avatarPath))
-        {
-            Sprite explicitSp = Resources.Load<Sprite>(comment.avatarPath.Trim());
-            if (explicitSp != null) return explicitSp;
-        }
-
-        // 昵称关键词趣味联动匹配（如“橘猫”自动配橘猫头像，“咖啡师/热汤面”配热饮，“雨伞”配小黄伞）
-        string name = displayAuthor ?? string.Empty;
-        string matchedPath = null;
-        if (name.Contains("猫") || name.Contains("橘")) matchedPath = "UI/CommentAvatars/Avatar_Net_Cat";
-        else if (name.Contains("鸭") || name.Contains("酷")) matchedPath = "UI/CommentAvatars/Avatar_Net_Duck";
-        else if (name.Contains("咖啡") || name.Contains("茶") || name.Contains("面") || name.Contains("汤")) matchedPath = "UI/CommentAvatars/Avatar_Net_Tea";
-        else if (name.Contains("夜") || name.Contains("晚") || name.Contains("月") || name.Contains("星")) matchedPath = "UI/CommentAvatars/Avatar_Net_Moon";
-        else if (name.Contains("蛙") || name.Contains("慢")) matchedPath = "UI/CommentAvatars/Avatar_Net_Frog";
-        else if (name.Contains("柴") || name.Contains("狗") || name.Contains("木") || name.Contains("林")) matchedPath = "UI/CommentAvatars/Avatar_Net_Shiba";
-        else if (name.Contains("雨") || name.Contains("伞")) matchedPath = "UI/CommentAvatars/Avatar_Net_Umbrella";
-        else if (name.Contains("AI") || name.Contains("终端") || name.Contains("机器人")) matchedPath = "UI/CommentAvatars/Avatar_Net_PixelBot";
-
-        if (!string.IsNullOrEmpty(matchedPath))
-        {
-            Sprite matchedSp = Resources.Load<Sprite>(matchedPath);
-            if (matchedSp != null) return matchedSp;
-        }
-
-        // 其他网友按稳定哈希约 60% 概率分配趣味/彩蛋头像（含像素小机器人彩蛋），约 40% 保留极简首字头像
-        int hash = 23;
-        string seed = (commentKey ?? string.Empty) + "|" + name;
-        for (int i = 0; i < seed.Length; i++) hash = hash * 31 + seed[i];
-        int bucket = Mathf.Abs(hash) % 10;
-        if (bucket < 6 && NetizenAvatarPool.Length > 0)
-        {
-            int idx = Mathf.Abs(hash / 10) % NetizenAvatarPool.Length;
-            return Resources.Load<Sprite>(NetizenAvatarPool[idx]);
-        }
-        return null;
-    }
-
-    private static Color PickAvatarColor(string name)
-    {
-        int hash = 0;
-        for (int i = 0; i < name.Length; i++) hash = hash * 31 + name[i];
-        int idx = Mathf.Abs(hash) % AvatarPalette.Length;
-        return AvatarPalette[idx];
-    }
-
-    private static string ExtractAvatarInitial(string authorName)
-    {
-        if (string.IsNullOrWhiteSpace(authorName)) return "网";
-        // 处理论坛如 "2F · 路过的橘猫" -> 取后半昵称首字
-        int dotIdx = authorName.IndexOf('·');
-        string clean = dotIdx >= 0 && dotIdx + 1 < authorName.Length
-            ? authorName.Substring(dotIdx + 1).Trim()
-            : authorName.Trim();
-        return string.IsNullOrEmpty(clean) ? authorName.Substring(0, 1) : clean.Substring(0, 1);
-    }
-
-    private static int ComputeDefaultCommentLikes(string key, string content)
-    {
-        int hash = 17;
-        string src = (key ?? string.Empty) + (content ?? string.Empty);
-        for (int i = 0; i < src.Length; i++) hash = hash * 29 + src[i];
-        return 3 + (Mathf.Abs(hash) % 24);
-    }
-
-    private static Text CreateCommentText(string name, Transform parent, Font font, int size, FontStyle style, Color color, string text)
-    {
-        GameObject go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(parent, false);
-        Text t = go.AddComponent<Text>();
-        t.font = font;
-        t.fontSize = size;
-        t.fontStyle = style;
-        t.color = color;
-        t.text = text ?? string.Empty;
-        t.raycastTarget = false;
-        t.supportRichText = false;
-        t.horizontalOverflow = HorizontalWrapMode.Wrap;
-        t.verticalOverflow = VerticalWrapMode.Overflow;
-        return t;
-    }
-
-    #endregion
 }
