@@ -69,12 +69,16 @@ public class SessionController : MonoBehaviour
         hudView.RestartClicked += RestartSession;
         hudView.EndOverlayContinueClicked += HandleEndOverlayContinue;
         hudView.PileViewRequested += HandlePileViewRequested;
+        hudView.ContextClueButtonClicked += HandleContextClueButtonClicked;
+        hudView.ContextClueApplyAndRestartRequested += RestartSession;
+        GameEventBus.Subscribe<ContextClueDrawerRequestedEvent>(HandleContextClueDrawerRequested);
         lastSyncedClockDate = GameClockService.CurrentDateTime.Date;
         GameClockService.ClockChanged += HandleStoryClockChanged;
     }
 
     private void OnDisable()
     {
+        GameEventBus.Unsubscribe<ContextClueDrawerRequestedEvent>(HandleContextClueDrawerRequested);
         GameClockService.ClockChanged -= HandleStoryClockChanged;
         FlushAndCancelTyping(commitPending: false);
         if (hudView == null) return;
@@ -87,6 +91,8 @@ public class SessionController : MonoBehaviour
         hudView.RestartClicked -= RestartSession;
         hudView.EndOverlayContinueClicked -= HandleEndOverlayContinue;
         hudView.PileViewRequested -= HandlePileViewRequested;
+        hudView.ContextClueButtonClicked -= HandleContextClueButtonClicked;
+        hudView.ContextClueApplyAndRestartRequested -= RestartSession;
     }
 
     private void Update()
@@ -104,6 +110,12 @@ public class SessionController : MonoBehaviour
         if (kb.escapeKey.wasPressedThisFrame)
         {
             HandleEscapeKey();
+            return;
+        }
+
+        if (kb.cKey.wasPressedThisFrame)
+        {
+            ToggleContextCluePopup();
             return;
         }
 
@@ -127,7 +139,7 @@ public class SessionController : MonoBehaviour
             return;
         }
 
-        if (hudView != null && (hudView.IsPilePopupVisible || hudView.IsExternalLinkPopupVisible)) return;
+        if (hudView != null && (hudView.IsPilePopupVisible || hudView.IsExternalLinkPopupVisible || hudView.IsContextCluePopupVisible)) return;
         if (IsPartnerTyping) return;
 
         if (ActiveConversation.Mode == ConversationMode.StoryChat)
@@ -330,11 +342,56 @@ public class SessionController : MonoBehaviour
 
     private void HandleEscapeKey()
     {
+        if (hudView != null && hudView.IsContextCluePopupVisible) { hudView.HideContextCluePopup(); return; }
         if (hudView != null && hudView.IsExternalLinkPopupVisible) { hudView.HideExternalLinkPopup(); return; }
         if (hudView != null && hudView.IsPilePopupVisible) { hudView.HidePilePopup(); return; }
         if (selectedHandIndex >= 0) { SelectHandCard(-1); return; }
         if (selectedStoryReplyIndex >= 0) { SelectStoryReply(-1); return; }
         if (ActiveConversation != null) DeselectConversation();
+    }
+
+    private void HandleContextClueButtonClicked()
+    {
+        ToggleContextCluePopup();
+    }
+
+    private void HandleContextClueDrawerRequested(ContextClueDrawerRequestedEvent evt)
+    {
+        OpenContextCluePopup(evt.FocusClueId);
+    }
+
+    private void ToggleContextCluePopup()
+    {
+        if (hudView == null) return;
+        if (hudView.IsContextCluePopupVisible)
+            hudView.HideContextCluePopup();
+        else
+            OpenContextCluePopup(null);
+    }
+
+    private void OpenContextCluePopup(string focusClueId)
+    {
+        if (hudView == null) return;
+        SessionCaseSO targetCase = ResolveContextCaseForPreview();
+        bool inBattle = ActiveConversation != null && ActiveConversation.Mode == ConversationMode.Battle;
+        string appliedSig = inBattle ? ActiveConversation.AppliedClueSignature : string.Empty;
+        hudView.ShowContextCluePopup(targetCase, inBattle, appliedSig, focusClueId);
+    }
+
+    private SessionCaseSO ResolveContextCaseForPreview()
+    {
+        if (ActiveConversation == null) return null;
+        if (ActiveConversation.CaseConfig != null) return ActiveConversation.CaseConfig;
+        StoryDialogueNode node = ActiveConversation.CurrentStoryNode;
+        if (node != null && node.replyOptions != null)
+        {
+            for (int i = 0; i < node.replyOptions.Count; i++)
+            {
+                if (node.replyOptions[i] != null && node.replyOptions[i].enterBattleCase != null)
+                    return node.replyOptions[i].enterBattleCase;
+            }
+        }
+        return null;
     }
 
     private void HandleStoryHotkeys(Keyboard kb)
@@ -609,7 +666,7 @@ public class SessionController : MonoBehaviour
         SessionContext ctx = StateMachine.Context;
         bool isAgentTurn = StateMachine.CurrentPhase == SessionPhase.AgentTurn;
 
-        hudView.RefreshHeaderForMode(ActiveConversation.DisplayName, ConversationMode.Battle, StateMachine.CurrentPhase, ctx.CurrentContextTurn, ctx.MaxContextTurns, ActiveConversation.Avatar);
+        hudView.RefreshHeaderForMode(ActiveConversation.DisplayName, ConversationMode.Battle, StateMachine.CurrentPhase, ctx.CurrentContextTurn, ctx.MaxContextTurns, ActiveConversation.Avatar, ctx.ContextTurnReduction);
         hudView.RefreshBarrierAndIntent(ctx.CurrentBarrier, ctx.MaxBarrier, ctx.CurrentIntent, ctx.MaxDistance);
         hudView.RefreshDistanceTrack(ctx.CurrentDistance, ctx.MaxDistance, ctx.ZeroDistanceUnlocked, ctx.CurrentIntent, hoveredPreviewDistance);
         hudView.RefreshActionBar(ctx.CurrentStability, ctx.MaxStability, ctx.CurrentTokens, ctx.MaxTokens, ctx.DrawPile.Count, ctx.DiscardPile.Count, ctx.ExhaustPile.Count, isAgentTurn);
@@ -723,10 +780,10 @@ public class SessionController : MonoBehaviour
             hudView.UpdateLastAgentDeliveryState(state);
     }
 
-    /// <summary>按消息文本字数计算真实自然的打字延迟（剔除 [[hesitate]] 与 [[link:...]] 标记）</summary>
+    /// <summary>按消息文本字数计算真实自然的打字延迟（剔除 [[hesitate]]、[[clue:...]] 与 [[link:...]] 标记）</summary>
     private float ComputeTypingDuration(string rawText)
     {
-        string visible = ChatMarkupHelper.StripHesitationTag(rawText ?? string.Empty);
+        string visible = ChatMarkupHelper.StripInlineMarkupForPlainText(rawText ?? string.Empty);
         if (ExternalLinkRegistry.TryExtractLink(visible, out string clean, out _, out _))
             visible = clean;
         int charCount = visible.Trim().Length;

@@ -245,6 +245,7 @@ public static class GameDataLoader
         string baseFolder = GetParentResourceFolder(manifestResourcePath);
         LoadedCampaignData data = new LoadedCampaignData();
         ExternalLinkRegistry.EnsureDefaultLoaded();
+        ContextClueRegistry.EnsureDefaultLoaded();
 
         List<MessageDto> rawMessages = new List<MessageDto>();
         List<IntentDto> rawIntents = new List<IntentDto>();
@@ -275,6 +276,7 @@ public static class GameDataLoader
             if (st != null && !string.IsNullOrWhiteSpace(st.stageId)) rawStages.Add(st);
 
             ExternalLinkRegistry.RegisterFromResources($"{prefix}/links");
+            ContextClueRegistry.RegisterFromResources($"{prefix}/clues");
         }
 
         // Pass 2: Build Messages (first standalone, then baseMessageId overrides)

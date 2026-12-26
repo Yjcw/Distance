@@ -68,6 +68,9 @@ public sealed class ConversationRecord
     public Sprite CustomAvatar { get; private set; }
     public bool HasOpenedOnce { get; set; }
     public bool BattleCompletionAcknowledged { get; set; }
+    public string AppliedClueSignature { get; private set; } = string.Empty;
+    public IReadOnlyList<ContextClueEntry> AppliedBattleClues => appliedBattleClues;
+    private readonly List<ContextClueEntry> appliedBattleClues = new List<ContextClueEntry>();
 
     public SessionStateMachine StateMachine { get; } = new SessionStateMachine();
     public IReadOnlyList<ChatLogEntry> ChatHistory => chatHistory;
@@ -269,13 +272,43 @@ public sealed class ConversationRecord
 
         Mode = ConversationMode.Battle;
         BattleCompletionAcknowledged = false;
-        StateMachine.StartSession(CaseConfig);
+        appliedBattleClues.Clear();
+        SessionContextModifier modifier = ContextClueManager.BuildModifierForCase(CaseConfig, out List<ContextClueEntry> mountedClues);
+        if (mountedClues != null && mountedClues.Count > 0)
+            appliedBattleClues.AddRange(mountedClues);
+        AppliedClueSignature = ContextClueManager.BuildMountedSignature(CaseConfig);
+
+        StateMachine.StartSession(CaseConfig, modifier: modifier);
 
         if (!string.IsNullOrWhiteSpace(CaseConfig.briefingText))
         {
             chatHistory.Add(new ChatLogEntry(ChatSenderRole.System, "任务简报", CaseConfig.briefingText));
             if (string.IsNullOrWhiteSpace(LastPreviewText))
                 LastPreviewText = CaseConfig.briefingText;
+        }
+
+        if (appliedBattleClues.Count > 0)
+        {
+            List<string> noteParts = new List<string>(appliedBattleClues.Count);
+            for (int i = 0; i < appliedBattleClues.Count; i++)
+            {
+                ContextClueEntry c = appliedBattleClues[i];
+                if (!string.IsNullOrWhiteSpace(c.battleOpeningNote))
+                    noteParts.Add(c.battleOpeningNote);
+                else
+                    noteParts.Add($"【{c.DisplayTitle}】（{c.FormatEffectSummary()}）");
+
+                if (!string.IsNullOrWhiteSpace(c.emitFlag))
+                    GameEventBus.Publish(new StoryFlagEvent(ConversationId, c.emitFlag.Trim()));
+            }
+
+            string turnDesc = StateMachine.Context.BaseMaxContextTurns > 0
+                ? $"上下文窗口 {StateMachine.Context.BaseMaxContextTurns} → {StateMachine.Context.MaxContextTurns} 轮"
+                : $"已载入 {appliedBattleClues.Count} 条情报";
+            chatHistory.Add(new ChatLogEntry(
+                ChatSenderRole.System,
+                "外部上下文",
+                $"{turnDesc} · {string.Join("；", noteParts)}"));
         }
 
         chatHistory.Add(new ChatLogEntry(

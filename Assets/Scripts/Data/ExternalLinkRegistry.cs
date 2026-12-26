@@ -375,10 +375,10 @@ public static class ExternalLinkRegistry
         return theme;
     }
 
-    /// <summary>用于左侧会话列表预览摘要：把 [[link:id]] 替换为友好的“[新闻]/[动态] 标题”</summary>
+    /// <summary>用于左侧会话列表预览摘要：把 [[link:id]] 替换为友好的“[新闻]/[动态] 标题”，并剥离 [[clue:...]] 内联标记</summary>
     public static string FormatPreviewText(string rawText)
     {
-        string noHesitate = ChatMarkupHelper.StripHesitationTag(rawText);
+        string noHesitate = ChatMarkupHelper.StripInlineMarkupForPlainText(rawText);
         if (!TryExtractLink(noHesitate, out string clean, out _, out ExternalLinkEntry entry))
             return noHesitate;
 

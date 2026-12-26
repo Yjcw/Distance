@@ -106,6 +106,46 @@ public readonly struct ExternalLinkClickedEvent
     }
 }
 
+public readonly struct ContextClueCollectedEvent
+{
+    public readonly string ClueId;
+    public readonly ContextClueEntry Entry;
+    public readonly bool IsNewlyCollected;
+
+    public ContextClueCollectedEvent(string clueId, ContextClueEntry entry, bool isNewlyCollected)
+    {
+        ClueId = clueId;
+        Entry = entry;
+        IsNewlyCollected = isNewlyCollected;
+    }
+}
+
+public readonly struct ContextClueMountChangedEvent
+{
+    public readonly string ClueId;
+    public readonly bool IsMounted;
+    public readonly int TotalMountedCount;
+    public readonly int TotalTurnCost;
+
+    public ContextClueMountChangedEvent(string clueId, bool isMounted, int totalMountedCount, int totalTurnCost)
+    {
+        ClueId = clueId;
+        IsMounted = isMounted;
+        TotalMountedCount = totalMountedCount;
+        TotalTurnCost = totalTurnCost;
+    }
+}
+
+public readonly struct ContextClueDrawerRequestedEvent
+{
+    public readonly string FocusClueId;
+
+    public ContextClueDrawerRequestedEvent(string focusClueId = null)
+    {
+        FocusClueId = focusClueId;
+    }
+}
+
 #endregion
 
 /// <summary>

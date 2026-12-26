@@ -114,6 +114,11 @@ public class ExternalLinkPopup : MonoBehaviour
     private ExternalLinkTheme currentTheme;
     private Transform cachedAuthorRow;
     private GameObject cachedAuthorAvatarRoot;
+    private Button pageCluesButton;
+    private Image pageCluesBg;
+    private Text pageCluesLabel;
+    private InlineClueTextHighlighter postBodyClueHighlighter;
+    private string hoverClueStatusHint;
 
     // 窗口尺寸与拖动状态
     private static readonly Vector2 DefaultWindowSize = new Vector2(1140f, 860f);
@@ -236,13 +241,16 @@ public class ExternalLinkPopup : MonoBehaviour
             savedNormalSize = windowRect.sizeDelta;
 
         GameEventBus.Subscribe<ExternalLinkClickedEvent>(HandleExternalLinkClicked);
+        GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleClueCollectedEvent);
         GameClockService.ClockChanged += RefreshDynamicTimes;
+        EnsurePageCluesChip();
         HideImmediate();
     }
 
     private void OnDestroy()
     {
         GameEventBus.Unsubscribe<ExternalLinkClickedEvent>(HandleExternalLinkClicked);
+        GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleClueCollectedEvent);
         GameClockService.ClockChanged -= RefreshDynamicTimes;
         if (dragBarHandle != null)
         {
@@ -741,10 +749,18 @@ public class ExternalLinkPopup : MonoBehaviour
             postBodyText.font = narrativeFont;
             postBodyText.fontSize = 20;
             postBodyText.lineSpacing = 1.46f;
-            if (!string.IsNullOrWhiteSpace(entry.subtitle))
-                postBodyText.text = $"【导语】{entry.subtitle.Trim()}\n\n{entry.postBody ?? string.Empty}";
-            else
-                postBodyText.text = entry.postBody ?? string.Empty;
+            string rawBody = !string.IsNullOrWhiteSpace(entry.subtitle)
+                ? $"【导语】{entry.subtitle.Trim()}\n\n{entry.postBody ?? string.Empty}"
+                : (entry.postBody ?? string.Empty);
+
+            if (postBodyClueHighlighter == null)
+                postBodyClueHighlighter = postBodyText.GetComponent<InlineClueTextHighlighter>()
+                    ?? postBodyText.gameObject.AddComponent<InlineClueTextHighlighter>();
+
+            string sourceLabel = string.IsNullOrWhiteSpace(entry.authorName)
+                ? plat
+                : $"{entry.authorName} · {plat}";
+            postBodyClueHighlighter.Bind(rawBody, sourceLabel, entry.id, HandleInlineClueClicked, HandleInlineClueHovered);
         }
 
         if (tagsText != null)
@@ -770,7 +786,9 @@ public class ExternalLinkPopup : MonoBehaviour
                 postImage.sprite = img;
         }
 
+        hoverClueStatusHint = null;
         RefreshInteractionButtons();
+        RefreshPageCluesChip();
         RebuildComments(entry, uiFont, narrativeFont);
 
         if (statusBarRightText != null)
@@ -973,10 +991,154 @@ public class ExternalLinkPopup : MonoBehaviour
     {
         if (statusBarLeftText == null) return;
         statusBarLeftText.font = UIFontHelper.ResolveDefaultFont();
+        if (!loading && !string.IsNullOrEmpty(hoverClueStatusHint))
+        {
+            statusBarLeftText.text = hoverClueStatusHint;
+            return;
+        }
         string host = ExtractHost(currentEntry != null ? currentEntry.urlDisplay : null);
         statusBarLeftText.text = loading
             ? $"正在建立安全连接 · {host}…"
             : $"已通过安全连接加载 · {host}";
+    }
+
+    private void EnsurePageCluesChip()
+    {
+        if (pageCluesButton != null || shareButton == null || shareButton.transform.parent == null) return;
+
+        Transform actionBar = shareButton.transform.parent;
+        GameObject chipGo = new GameObject("Btn_PageClues", typeof(RectTransform));
+        chipGo.transform.SetParent(actionBar, false);
+        RectTransform chipRt = chipGo.GetComponent<RectTransform>();
+        chipRt.sizeDelta = new Vector2(150f, 32f);
+
+        pageCluesBg = chipGo.AddComponent<Image>();
+        Image shareBg = shareButton.GetComponent<Image>();
+        if (shareBg != null && shareBg.sprite != null)
+        {
+            pageCluesBg.sprite = shareBg.sprite;
+            pageCluesBg.type = shareBg.type;
+        }
+        pageCluesBg.color = new Color(0.996f, 0.953f, 0.780f, 1f);
+
+        pageCluesButton = chipGo.AddComponent<Button>();
+        pageCluesButton.targetGraphic = pageCluesBg;
+        DisableNav(pageCluesButton);
+        ColorBlock cb = pageCluesButton.colors;
+        cb.normalColor = Color.white;
+        cb.highlightedColor = new Color(0.96f, 0.94f, 0.90f, 1f);
+        cb.pressedColor = new Color(0.90f, 0.87f, 0.80f, 1f);
+        cb.selectedColor = Color.white;
+        cb.fadeDuration = 0.08f;
+        pageCluesButton.colors = cb;
+        pageCluesButton.onClick.AddListener(HandlePageCluesChipClicked);
+
+        HorizontalLayoutGroup hlg = chipGo.AddComponent<HorizontalLayoutGroup>();
+        hlg.padding = new RectOffset(14, 14, 0, 0);
+        hlg.childAlignment = TextAnchor.MiddleCenter;
+        hlg.childControlWidth = true;
+        hlg.childControlHeight = true;
+        hlg.childForceExpandWidth = false;
+        hlg.childForceExpandHeight = false;
+
+        ContentSizeFitter csf = chipGo.AddComponent<ContentSizeFitter>();
+        csf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        csf.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+
+        LayoutElement le = chipGo.AddComponent<LayoutElement>();
+        le.minHeight = 32f;
+        le.preferredHeight = 32f;
+
+        GameObject lblGo = new GameObject("Label", typeof(RectTransform));
+        lblGo.transform.SetParent(chipGo.transform, false);
+        pageCluesLabel = lblGo.AddComponent<Text>();
+        pageCluesLabel.font = UIFontHelper.ResolveDefaultFont();
+        pageCluesLabel.fontSize = 13;
+        pageCluesLabel.alignment = TextAnchor.MiddleCenter;
+        pageCluesLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+        pageCluesLabel.raycastTarget = false;
+
+        chipGo.SetActive(false);
+    }
+
+    private void RefreshPageCluesChip()
+    {
+        EnsurePageCluesChip();
+        if (pageCluesButton == null || currentEntry == null) return;
+
+        ContextClueManager.CountCollectedInLink(currentEntry, out int collected, out int total);
+        bool show = total > 0;
+        pageCluesButton.gameObject.SetActive(show);
+        if (!show) return;
+
+        bool allDone = collected >= total;
+        if (pageCluesBg != null)
+        {
+            pageCluesBg.color = allDone
+                ? new Color(0.863f, 0.988f, 0.906f, 1f)
+                : new Color(0.996f, 0.953f, 0.780f, 1f);
+        }
+        if (pageCluesLabel != null)
+        {
+            pageCluesLabel.font = UIFontHelper.ResolveDefaultFont();
+            pageCluesLabel.color = allDone
+                ? new Color(0.016f, 0.471f, 0.341f, 1f)
+                : new Color(0.706f, 0.325f, 0.035f, 1f);
+            pageCluesLabel.text = allDone
+                ? $"✓ 本页上下文 {collected}/{total}"
+                : $"✦ 本页可提取上下文 {collected}/{total}";
+        }
+    }
+
+    private void HandlePageCluesChipClicked()
+    {
+        if (currentEntry == null || isLoadingPage) return;
+        ContextClueManager.CountCollectedInLink(currentEntry, out int collected, out int total);
+        if (collected == 0 && total > 0)
+        {
+            ShowToast("点击正文或评论中的琥珀色高亮词句即可提取上下文");
+            return;
+        }
+        GameEventBus.Publish(new ContextClueDrawerRequestedEvent());
+    }
+
+    private void HandleClueCollectedEvent(ContextClueCollectedEvent evt)
+    {
+        if (currentEntry != null && popupRoot != null && popupRoot.activeSelf)
+            RefreshPageCluesChip();
+    }
+
+    private void HandleInlineClueHovered(ContextClueEntry entry, bool alreadyCollected)
+    {
+        if (entry == null)
+        {
+            hoverClueStatusHint = null;
+        }
+        else if (alreadyCollected)
+        {
+            hoverClueStatusHint = $"✓ 已提取上下文「{entry.DisplayTitle}」· 点击打开上下文挂载面板";
+        }
+        else
+        {
+            string costDesc = entry.contextTurnCost > 0 ? $"挂载消耗 -{entry.contextTurnCost} 轮" : "不占用轮数";
+            hoverClueStatusHint = $"✦ 点击提取上下文：「{entry.DisplayTitle}」（{costDesc} · {entry.FormatEffectSummary()}）";
+        }
+        UpdateStatusBar(isLoadingPage);
+    }
+
+    private void HandleInlineClueClicked(ContextClueEntry entry, bool isNew)
+    {
+        if (entry == null) return;
+        RefreshPageCluesChip();
+        if (isNew)
+        {
+            string costDesc = entry.contextTurnCost > 0 ? $"挂载消耗 -{entry.contextTurnCost} 轮" : "无轮数消耗";
+            ShowToast($"✦ 已提取上下文「{entry.DisplayTitle}」· {costDesc}（可在顶栏「上下文」挂载）");
+        }
+        else
+        {
+            GameEventBus.Publish(new ContextClueDrawerRequestedEvent(entry.id));
+        }
     }
 
     private static string ExtractHost(string url)
@@ -1164,9 +1326,15 @@ public class ExternalLinkPopup : MonoBehaviour
                 floorTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
             }
 
-            // 2. 评论正文（思源宋体 17px，清晰易读）
+            // 2. 评论正文（思源宋体 17px，清晰易读；支持 [[clue:id|高亮文案]] 点击提取）
             Text body = CreateCommentText("Body", rightCol.transform, narrativeFont, 17, FontStyle.Normal, CommentBodyColor, c.content);
             body.lineSpacing = 1.38f;
+            if (ContextClueRegistry.ContainsClueMarkup(c.content))
+            {
+                InlineClueTextHighlighter cHl = body.gameObject.AddComponent<InlineClueTextHighlighter>();
+                string commentSrc = $"{displayAuthor} · 评论区";
+                cHl.Bind(c.content, commentSrc, entry.id, HandleInlineClueClicked, HandleInlineClueHovered);
+            }
 
             // 3. 评论底部互动栏（👍 赞 N · 👎 踩 · 回复）
             GameObject actionsRow = new GameObject("CommentActions", typeof(RectTransform));

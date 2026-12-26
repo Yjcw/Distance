@@ -97,4 +97,11 @@ public static class ChatMarkupHelper
         TryExtractHesitation(rawText, out string stripped, out _, out _);
         return stripped;
     }
+
+    /// <summary>剔除 [[hesitate...]] 与 [[clue:id|文案]] 标记，返回用于侧栏摘要或字数统计的纯文本</summary>
+    public static string StripInlineMarkupForPlainText(string rawText)
+    {
+        string noHesitate = StripHesitationTag(rawText);
+        return ContextClueRegistry.StripClueMarkup(noHesitate);
+    }
 }

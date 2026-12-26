@@ -73,6 +73,17 @@ public class SessionHUDView : MonoBehaviour
     [SerializeField] private Text exhaustPileButtonText;
     [SerializeField] private PileViewerPopup pileViewerPopup;
     [SerializeField] private ExternalLinkPopup externalLinkPopup;
+    private ContextCluePopup contextCluePopup;
+    private Button contextClueHeaderButton;
+    private RectTransform contextClueHeaderRect;
+    private Image contextClueHeaderBg;
+    private Text contextClueHeaderText;
+    private float contextPillPopElapsed = -1f;
+
+    private GameObject hudToastRoot;
+    private CanvasGroup hudToastCg;
+    private Text hudToastText;
+    private float hudToastTimer = -1f;
     [SerializeField] private GameObject endOverlayRoot;
     [SerializeField] private Image endBadgeBg;
     [SerializeField] private Text endBadgeText;
@@ -116,13 +127,28 @@ public class SessionHUDView : MonoBehaviour
     public event Action RestartClicked;
     public event Action EndOverlayContinueClicked;
     public event Action<MessagePileKind> PileViewRequested;
+    public event Action ContextClueButtonClicked;
+    public event Action ContextClueApplyAndRestartRequested;
 
     public bool IsPilePopupVisible => pileViewerPopup != null && pileViewerPopup.IsVisible;
     public bool IsExternalLinkPopupVisible => externalLinkPopup != null && externalLinkPopup.IsVisible;
+    public bool IsContextCluePopupVisible => contextCluePopup != null && contextCluePopup.IsVisible;
 
     public void HideExternalLinkPopup()
     {
         if (externalLinkPopup != null) externalLinkPopup.Hide();
+    }
+
+    public void ShowContextCluePopup(SessionCaseSO activeCase, bool isInActiveBattle, string appliedSignature, string focusClueId = null)
+    {
+        EnsureContextClueUi();
+        if (contextCluePopup != null)
+            contextCluePopup.Show(activeCase, isInActiveBattle, appliedSignature, focusClueId);
+    }
+
+    public void HideContextCluePopup()
+    {
+        if (contextCluePopup != null) contextCluePopup.Hide();
     }
 
     private void Awake()
@@ -175,10 +201,17 @@ public class SessionHUDView : MonoBehaviour
 
         SetSelectedHandIndex(-1, false);
         ShowEndOverlay(false, "", "", true);
+        EnsureContextClueUi();
+        GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleContextClueCollected);
+        GameEventBus.Subscribe<ContextClueMountChangedEvent>(HandleContextClueMountChanged);
     }
 
     private void OnDestroy()
     {
+        GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleContextClueCollected);
+        GameEventBus.Unsubscribe<ContextClueMountChangedEvent>(HandleContextClueMountChanged);
+        if (contextCluePopup != null)
+            contextCluePopup.ApplyAndRestartRequested -= HandleContextClueApplyAndRestart;
         if (sessionListView != null)
             sessionListView.ConversationSelected -= HandleConversationSelected;
 
@@ -240,6 +273,9 @@ public class SessionHUDView : MonoBehaviour
 
         if (!isBattle)
             HidePilePopup();
+
+        UpdateContextClueHeaderPosition(isBattle);
+        RefreshContextClueHeaderButton();
     }
 
     /// <summary>切会话时重置进度条缓动标志，让新会话的心防/稳定度立即对齐</summary>
@@ -263,7 +299,8 @@ public class SessionHUDView : MonoBehaviour
         SessionPhase battlePhase,
         int currentTurn,
         int maxContextTurns,
-        Sprite contactAvatar = null)
+        Sprite contactAvatar = null,
+        int contextTurnReduction = 0)
     {
         if (contactAvatarImage != null)
         {
@@ -317,10 +354,18 @@ public class SessionHUDView : MonoBehaviour
 
         if (contextTurnText != null && mode == ConversationMode.Battle)
         {
-            contextTurnText.text = maxContextTurns > 0
-                ? $"上下文轮数：{currentTurn} / {maxContextTurns}"
-                : $"上下文轮数：{currentTurn}";
+            if (maxContextTurns > 0)
+            {
+                contextTurnText.text = contextTurnReduction > 0
+                    ? $"上下文轮数：{currentTurn} / {maxContextTurns} (-{contextTurnReduction})"
+                    : $"上下文轮数：{currentTurn} / {maxContextTurns}";
+            }
+            else
+            {
+                contextTurnText.text = $"上下文轮数：{currentTurn}";
+            }
         }
+        RefreshContextClueHeaderButton();
     }
 
     private void Update()
@@ -369,6 +414,7 @@ public class SessionHUDView : MonoBehaviour
         }
 
         UpdateHeaderTypingVisual(Time.unscaledDeltaTime);
+        UpdateContextClueFeedbackAnimations(Time.unscaledDeltaTime);
     }
 
     private void UpdateHeaderTypingVisual(float dt)
@@ -836,4 +882,240 @@ public class SessionHUDView : MonoBehaviour
     private void HandleMessageClicked(int index) => MessageClicked?.Invoke(index);
     private void HandleMessageHoverChanged(int index, bool hovering) => MessageHoverChanged?.Invoke(index, hovering);
     private void HandleStoryReplyClicked(int index) => StoryReplyClicked?.Invoke(index);
+    private void HandleContextClueApplyAndRestart() => ContextClueApplyAndRestartRequested?.Invoke();
+
+    #region 外部上下文顶栏胶囊、弹窗与轻提示（运行时自构建，兼容全场景）
+
+    private void EnsureContextClueUi()
+    {
+        // 1. 构建顶栏右侧「上下文」胶囊按钮
+        if (contextClueHeaderButton == null)
+        {
+            Transform headerSlot = transform.Find("ChatWindowFrame/ChatHeaderSlot");
+            if (headerSlot != null)
+            {
+                GameObject pillGo = new GameObject("ContextCluePill", typeof(RectTransform));
+                pillGo.transform.SetParent(headerSlot, false);
+                contextClueHeaderRect = pillGo.GetComponent<RectTransform>();
+                contextClueHeaderRect.anchorMin = new Vector2(1f, 0.5f);
+                contextClueHeaderRect.anchorMax = new Vector2(1f, 0.5f);
+                contextClueHeaderRect.pivot = new Vector2(1f, 0.5f);
+                contextClueHeaderRect.sizeDelta = new Vector2(176f, 34f);
+                contextClueHeaderRect.anchoredPosition = new Vector2(-176f, 0f);
+
+                contextClueHeaderBg = pillGo.AddComponent<Image>();
+                Transform turnPill = headerSlot.Find("ContextTurnPill");
+                Image turnPillImg = turnPill != null ? turnPill.GetComponent<Image>() : null;
+                if (turnPillImg != null && turnPillImg.sprite != null)
+                {
+                    contextClueHeaderBg.sprite = turnPillImg.sprite;
+                    contextClueHeaderBg.type = turnPillImg.type;
+                }
+                else
+                {
+                    Outline pillOutline = pillGo.AddComponent<Outline>();
+                    pillOutline.effectColor = new Color(0.769f, 0.824f, 0.902f, 0.85f);
+                    pillOutline.effectDistance = new Vector2(1f, -1f);
+                }
+                contextClueHeaderBg.color = new Color(0.933f, 0.953f, 0.980f, 1f);
+
+                contextClueHeaderButton = pillGo.AddComponent<Button>();
+                contextClueHeaderButton.targetGraphic = contextClueHeaderBg;
+                Navigation nav = contextClueHeaderButton.navigation;
+                nav.mode = Navigation.Mode.None;
+                contextClueHeaderButton.navigation = nav;
+                ColorBlock cb = contextClueHeaderButton.colors;
+                cb.normalColor = Color.white;
+                cb.highlightedColor = new Color(0.93f, 0.95f, 1f, 1f);
+                cb.pressedColor = new Color(0.86f, 0.90f, 0.98f, 1f);
+                cb.selectedColor = Color.white;
+                cb.fadeDuration = 0.08f;
+                contextClueHeaderButton.colors = cb;
+                contextClueHeaderButton.onClick.AddListener(() => ContextClueButtonClicked?.Invoke());
+
+                GameObject txtGo = new GameObject("Label", typeof(RectTransform));
+                txtGo.transform.SetParent(pillGo.transform, false);
+                RectTransform txtRt = txtGo.GetComponent<RectTransform>();
+                txtRt.anchorMin = Vector2.zero;
+                txtRt.anchorMax = Vector2.one;
+                txtRt.offsetMin = new Vector2(8f, 0f);
+                txtRt.offsetMax = new Vector2(-8f, 0f);
+
+                contextClueHeaderText = txtGo.AddComponent<Text>();
+                contextClueHeaderText.font = UIFontHelper.ResolveDefaultFont();
+                contextClueHeaderText.fontSize = 13;
+                contextClueHeaderText.alignment = TextAnchor.MiddleCenter;
+                contextClueHeaderText.raycastTarget = false;
+                contextClueHeaderText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            }
+        }
+
+        // 2. 构建上下文挂载弹窗
+        if (contextCluePopup == null)
+        {
+            Transform overlayRoot = transform.Find("PopupOverlayRoot");
+            if (overlayRoot == null && externalLinkPopup != null)
+                overlayRoot = externalLinkPopup.transform.parent;
+            if (overlayRoot == null)
+                overlayRoot = transform;
+
+            contextCluePopup = ContextCluePopup.CreateUnder(overlayRoot);
+            if (contextCluePopup != null)
+                contextCluePopup.ApplyAndRestartRequested += HandleContextClueApplyAndRestart;
+        }
+
+        // 3. 构建聊天气泡直接提取上下文时的轻量 HUD Toast
+        if (hudToastRoot == null)
+        {
+            Transform toastParent = transform.Find("PopupOverlayRoot");
+            if (toastParent == null) toastParent = transform;
+
+            hudToastRoot = new GameObject("ContextClueHudToast", typeof(RectTransform));
+            hudToastRoot.transform.SetParent(toastParent, false);
+            RectTransform tRt = hudToastRoot.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0.5f, 1f);
+            tRt.anchorMax = new Vector2(0.5f, 1f);
+            tRt.pivot = new Vector2(0.5f, 1f);
+            tRt.anchoredPosition = new Vector2(180f, -86f);
+            tRt.sizeDelta = new Vector2(460f, 40f);
+
+            Image tBg = hudToastRoot.AddComponent<Image>();
+            tBg.color = new Color(0.098f, 0.145f, 0.227f, 0.94f);
+            tBg.raycastTarget = false;
+
+            hudToastCg = hudToastRoot.AddComponent<CanvasGroup>();
+            hudToastCg.blocksRaycasts = false;
+
+            GameObject lblGo = new GameObject("Label", typeof(RectTransform));
+            lblGo.transform.SetParent(hudToastRoot.transform, false);
+            RectTransform lRt = lblGo.GetComponent<RectTransform>();
+            lRt.anchorMin = Vector2.zero;
+            lRt.anchorMax = Vector2.one;
+            lRt.offsetMin = new Vector2(16f, 0f);
+            lRt.offsetMax = new Vector2(-16f, 0f);
+
+            hudToastText = lblGo.AddComponent<Text>();
+            hudToastText.font = UIFontHelper.ResolveDefaultFont();
+            hudToastText.fontSize = 13;
+            hudToastText.color = Color.white;
+            hudToastText.alignment = TextAnchor.MiddleCenter;
+            hudToastText.raycastTarget = false;
+
+            hudToastRoot.SetActive(false);
+        }
+
+        RefreshContextClueHeaderButton();
+    }
+
+    private void UpdateContextClueHeaderPosition(bool isBattle)
+    {
+        if (contextClueHeaderRect == null) return;
+        // Battle 模式让位给 ContextTurnPill（宽 204，位于右侧 -190）；非对战模式直接紧邻窗口三键
+        contextClueHeaderRect.anchoredPosition = isBattle
+            ? new Vector2(-406f, 0f)
+            : new Vector2(-176f, 0f);
+    }
+
+    private void RefreshContextClueHeaderButton()
+    {
+        if (contextClueHeaderText == null || contextClueHeaderBg == null) return;
+
+        int collected = ContextClueManager.CollectedCount;
+        int mounted = ContextClueManager.MountedCount;
+        int cost = ContextClueManager.ComputeMountedTurnCost(null);
+
+        contextClueHeaderText.font = UIFontHelper.ResolveDefaultFont();
+
+        if (mounted > 0)
+        {
+            contextClueHeaderBg.color = new Color(0.878f, 0.933f, 0.996f, 1f);
+            contextClueHeaderText.color = new Color(0.114f, 0.365f, 0.816f, 1f);
+            string costPart = cost > 0 ? $" (-{cost}轮)" : string.Empty;
+            contextClueHeaderText.text = $"✦ 上下文 {mounted}/{collected}{costPart}";
+        }
+        else if (collected > 0)
+        {
+            contextClueHeaderBg.color = new Color(0.996f, 0.953f, 0.816f, 1f);
+            contextClueHeaderText.color = new Color(0.706f, 0.325f, 0.035f, 1f);
+            contextClueHeaderText.text = $"✦ 上下文 {collected} 待挂载";
+        }
+        else
+        {
+            contextClueHeaderBg.color = new Color(0.941f, 0.957f, 0.976f, 1f);
+            contextClueHeaderText.color = new Color(0.396f, 0.447f, 0.525f, 1f);
+            contextClueHeaderText.text = "上下文 0";
+        }
+    }
+
+    private void HandleContextClueCollected(ContextClueCollectedEvent evt)
+    {
+        RefreshContextClueHeaderButton();
+        if (evt.IsNewlyCollected)
+        {
+            contextPillPopElapsed = 0f;
+            if (!IsExternalLinkPopupVisible && evt.Entry != null)
+            {
+                string costDesc = evt.Entry.contextTurnCost > 0 ? $"挂载消耗 -{evt.Entry.contextTurnCost} 轮" : "不占用轮数";
+                ShowHudToast($"✦ 已提取上下文「{evt.Entry.DisplayTitle}」· {costDesc}");
+            }
+        }
+    }
+
+    private void HandleContextClueMountChanged(ContextClueMountChangedEvent evt)
+    {
+        RefreshContextClueHeaderButton();
+    }
+
+    public void ShowHudToast(string message)
+    {
+        EnsureContextClueUi();
+        if (hudToastRoot == null || hudToastText == null || string.IsNullOrWhiteSpace(message)) return;
+        hudToastText.font = UIFontHelper.ResolveDefaultFont();
+        hudToastText.text = message;
+        hudToastRoot.transform.SetAsLastSibling();
+        hudToastRoot.SetActive(true);
+        if (hudToastCg != null) hudToastCg.alpha = 0f;
+        hudToastTimer = 0f;
+    }
+
+    private void UpdateContextClueFeedbackAnimations(float dt)
+    {
+        if (contextPillPopElapsed >= 0f && contextClueHeaderRect != null)
+        {
+            contextPillPopElapsed += dt;
+            float t = Mathf.Clamp01(contextPillPopElapsed / 0.32f);
+            float s = 1f + Mathf.Sin(t * Mathf.PI) * 0.14f;
+            contextClueHeaderRect.localScale = new Vector3(s, s, 1f);
+            if (t >= 1f)
+            {
+                contextClueHeaderRect.localScale = Vector3.one;
+                contextPillPopElapsed = -1f;
+            }
+        }
+
+        if (hudToastTimer >= 0f && hudToastRoot != null)
+        {
+            hudToastTimer += dt;
+            if (hudToastTimer < 0.14f)
+            {
+                if (hudToastCg != null) hudToastCg.alpha = hudToastTimer / 0.14f;
+            }
+            else if (hudToastTimer < 2.25f)
+            {
+                if (hudToastCg != null) hudToastCg.alpha = 1f;
+            }
+            else
+            {
+                float fade = (hudToastTimer - 2.25f) / 0.25f;
+                if (hudToastCg != null) hudToastCg.alpha = Mathf.Clamp01(1f - fade);
+                if (fade >= 1f)
+                {
+                    hudToastRoot.SetActive(false);
+                    hudToastTimer = -1f;
+                }
+            }
+        }
+    }
+
+    #endregion
 }

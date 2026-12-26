@@ -78,7 +78,7 @@ public class ExternalLinkTestBootstrap : MonoBehaviour
             return;
         }
 
-        if (hudView != null && hudView.IsExternalLinkPopupVisible)
+        if (hudView != null && (hudView.IsExternalLinkPopupVisible || hudView.IsContextCluePopupVisible))
             return;
 
         int digit = ReadPressedDigit(kb);
@@ -142,8 +142,8 @@ public class ExternalLinkTestBootstrap : MonoBehaviour
         bool markUnread)
     {
         string footerHint = isOverview
-            ? "外链调试：点击卡片预览 · 1~9 直开弹窗 · [ / ] 切换 -1/+1 天（验动态相对时间）· F5 热重载"
-            : "外链分类调试：上方展示对方/我方气泡配色 · [ / ] 切换故事日期 · F5 热重载";
+            ? "外链调试：点击卡片预览 · 正文/评论琥珀高亮词句可点击提取上下文 · C 打开上下文库 · 1~9 直开 · F5 热重载"
+            : "外链分类调试：点击琥珀高亮词句可提取上下文 · C 打开上下文库 · [ / ] 切换故事日期 · F5 热重载";
 
         StageConversationEntry entry = new StageConversationEntry
         {
@@ -219,12 +219,17 @@ public class ExternalLinkTestBootstrap : MonoBehaviour
     private static void ReloadRegistryFromDiskOrResources()
     {
         ExternalLinkRegistry.Reset();
+        ContextClueRegistry.Reset();
 
 #if UNITY_EDITOR
         string gameDataRoot = Path.Combine(Application.dataPath, "Resources", "GameData");
         string globalPath = Path.Combine(gameDataRoot, "links.json");
         if (File.Exists(globalPath))
             ExternalLinkRegistry.RegisterFromJsonText(File.ReadAllText(globalPath));
+
+        string globalCluesPath = Path.Combine(gameDataRoot, "clues.json");
+        if (File.Exists(globalCluesPath))
+            ContextClueRegistry.RegisterFromJsonText(File.ReadAllText(globalCluesPath));
 
         string manifestPath = Path.Combine(gameDataRoot, "manifest.json");
         if (File.Exists(manifestPath))
@@ -239,6 +244,9 @@ public class ExternalLinkTestBootstrap : MonoBehaviour
                     string stageLinkPath = Path.Combine(gameDataRoot, folder, "links.json");
                     if (File.Exists(stageLinkPath))
                         ExternalLinkRegistry.RegisterFromJsonText(File.ReadAllText(stageLinkPath));
+                    string stageCluePath = Path.Combine(gameDataRoot, folder, "clues.json");
+                    if (File.Exists(stageCluePath))
+                        ContextClueRegistry.RegisterFromJsonText(File.ReadAllText(stageCluePath));
                 }
             }
         }
@@ -247,6 +255,7 @@ public class ExternalLinkTestBootstrap : MonoBehaviour
 #endif
 
         ExternalLinkRegistry.EnsureDefaultLoaded();
+        ContextClueRegistry.EnsureDefaultLoaded();
         TextAsset manifestAsset = Resources.Load<TextAsset>("GameData/manifest");
         if (manifestAsset != null)
         {
@@ -256,7 +265,10 @@ public class ExternalLinkTestBootstrap : MonoBehaviour
                 for (int i = 0; i < manifest.stageFolders.Length; i++)
                 {
                     if (!string.IsNullOrWhiteSpace(manifest.stageFolders[i]))
+                    {
                         ExternalLinkRegistry.RegisterFromResources($"GameData/{manifest.stageFolders[i]}/links");
+                        ContextClueRegistry.RegisterFromResources($"GameData/{manifest.stageFolders[i]}/clues");
+                    }
                 }
             }
         }

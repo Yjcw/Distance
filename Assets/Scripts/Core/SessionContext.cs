@@ -2,6 +2,19 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>
+/// 开战前由外部上下文挂载系统注入的可选修正参数（缺省为 null，不影响基础战斗规则）：
+/// 每挂载外部情报可缩短可用上下文轮数（ContextTurnReduction），换取破防/稳态/距离或专属话术优势。
+/// </summary>
+public sealed class SessionContextModifier
+{
+    public int ContextTurnReduction;
+    public int InitialBarrierReduction;
+    public int BonusStability;
+    public int InitialDistanceShift;
+    public List<MessageSO> BonusMessages;
+}
+
+/// <summary>
 /// 单场对话会话的运行时数据与原子效果执行器：
 /// 只管理数值、四堆消息流转、原子积木执行与无副作用预览，不负责状态跳转决策。
 /// </summary>
@@ -31,7 +44,8 @@ public sealed class SessionContext
     public int CurrentBarrier { get; private set; }
     public int MaxBarrier => CaseConfig != null ? CaseConfig.maxBarrier : 30;
     public int CurrentStability { get; private set; }
-    public int MaxStability => CaseConfig != null ? CaseConfig.maxStability : 15;
+    private int bonusStabilityModifier;
+    public int MaxStability => CaseConfig != null ? Math.Max(1, CaseConfig.maxStability + bonusStabilityModifier) : 15;
     public int CurrentDistance { get; private set; }
     public int MaxDistance => CaseConfig != null ? CaseConfig.maxDistance : 4;
     public int MinLockedDistance => CaseConfig != null ? CaseConfig.minLockedDistance : 1;
@@ -40,7 +54,16 @@ public sealed class SessionContext
     public int CurrentTokens { get; private set; }
     public int MaxTokens => CaseConfig != null ? CaseConfig.tokensPerTurn : 3;
     public int CurrentContextTurn { get; private set; }
-    public int MaxContextTurns => CaseConfig != null ? CaseConfig.maxContextTurns : 0;
+    public int BaseMaxContextTurns => CaseConfig != null ? CaseConfig.maxContextTurns : 0;
+    public int ContextTurnReduction { get; private set; }
+    public int MaxContextTurns
+    {
+        get
+        {
+            if (CaseConfig == null || CaseConfig.maxContextTurns <= 0) return 0;
+            return Math.Max(1, CaseConfig.maxContextTurns - ContextTurnReduction);
+        }
+    }
     public int IntentCursor { get; private set; }
 
     public SessionOutcome Outcome { get; internal set; } = SessionOutcome.Ongoing;
@@ -62,7 +85,7 @@ public sealed class SessionContext
         }
     }
 
-    public void Initialize(SessionCaseSO caseConfig, int? seed = null)
+    public void Initialize(SessionCaseSO caseConfig, int? seed = null, SessionContextModifier modifier = null)
     {
         CaseConfig = caseConfig ?? throw new ArgumentNullException(nameof(caseConfig));
         rng = seed.HasValue ? new Random(seed.Value) : new Random();
@@ -73,9 +96,14 @@ public sealed class SessionContext
         discardPile.Clear();
         exhaustPile.Clear();
 
-        CurrentBarrier = Math.Max(0, caseConfig.maxBarrier);
-        CurrentStability = Math.Max(1, caseConfig.maxStability);
-        CurrentDistance = ClampDistance(caseConfig.initialDistance);
+        ContextTurnReduction = modifier != null ? Math.Max(0, modifier.ContextTurnReduction) : 0;
+        int barrierReduction = modifier != null ? Math.Max(0, modifier.InitialBarrierReduction) : 0;
+        bonusStabilityModifier = modifier != null ? modifier.BonusStability : 0;
+        int distanceShift = modifier != null ? modifier.InitialDistanceShift : 0;
+
+        CurrentBarrier = Math.Max(0, caseConfig.maxBarrier - barrierReduction);
+        CurrentStability = MaxStability;
+        CurrentDistance = ClampDistance(caseConfig.initialDistance + distanceShift);
         CurrentTokens = caseConfig.tokensPerTurn;
         CurrentContextTurn = 0;
         IntentCursor = 0;
@@ -93,6 +121,16 @@ public sealed class SessionContext
                 {
                     drawPile.Add(new MessageInstance(nextInstanceId++, entry.message, copy));
                 }
+            }
+        }
+
+        if (modifier != null && modifier.BonusMessages != null)
+        {
+            for (int i = 0; i < modifier.BonusMessages.Count; i++)
+            {
+                MessageSO bonus = modifier.BonusMessages[i];
+                if (bonus != null)
+                    drawPile.Add(new MessageInstance(nextInstanceId++, bonus, i));
             }
         }
 

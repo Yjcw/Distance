@@ -151,6 +151,12 @@ public class ChatBubbleView : MonoBehaviour
             GameEventBus.Publish(new ExternalLinkClickedEvent(boundLinkId));
     }
 
+    private static void HandleChatClueClicked(ContextClueEntry entry, bool isNew)
+    {
+        if (entry != null && !isNew)
+            GameEventBus.Publish(new ContextClueDrawerRequestedEvent(entry.id));
+    }
+
     public void Bind(ChatSenderRole role, string senderName, string content, ChatDeliveryState deliveryState = ChatDeliveryState.None)
     {
         popInTimer = -1f;
@@ -268,7 +274,21 @@ public class ChatBubbleView : MonoBehaviour
                 bodyText.color = isPartner
                     ? PartnerTextColor
                     : (isAgent ? AgentTextColor : (isTurnDivider ? SystemDividerTextColor : SystemTextColor));
-                bodyText.text = displayContent;
+
+                InlineClueTextHighlighter clueHighlighter = bodyText.GetComponent<InlineClueTextHighlighter>();
+                bool hasClue = !isSystem && ContextClueRegistry.ContainsClueMarkup(displayContent);
+                if (hasClue)
+                {
+                    if (clueHighlighter == null)
+                        clueHighlighter = bodyText.gameObject.AddComponent<InlineClueTextHighlighter>();
+                    string srcLabel = string.IsNullOrWhiteSpace(senderName) ? "聊天记录" : $"{senderName} · 对话摘录";
+                    clueHighlighter.Bind(displayContent, srcLabel, null, HandleChatClueClicked, null);
+                }
+                else
+                {
+                    if (clueHighlighter != null) clueHighlighter.Clear();
+                    bodyText.text = displayContent;
+                }
 
                 // Clamp bubble width neatly so short replies stay compact and long replies wrap cleanly
                 if (bodyLayoutElement != null)

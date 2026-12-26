@@ -12,7 +12,7 @@ public sealed class SessionStateMachine
 
     public event Action<SessionPhase, SessionPhase> PhaseChanged;
 
-    public void StartSession(SessionCaseSO caseConfig, int? seed = null)
+    public void StartSession(SessionCaseSO caseConfig, int? seed = null, SessionContextModifier modifier = null)
     {
         if (CurrentState != null)
         {
@@ -20,7 +20,7 @@ public sealed class SessionStateMachine
             CurrentState = null;
         }
 
-        Context.Initialize(caseConfig, seed);
+        Context.Initialize(caseConfig, seed, modifier);
         TransitionTo(new AgentTurnState());
     }
 

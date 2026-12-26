@@ -34,6 +34,7 @@ public static class GameDataValidator
         ValidateCases(data.Cases, ref report);
         ValidateStories(data.Stories, ref report);
         ValidateStages(data.Stages, ref report);
+        ValidateClues(data, ref report);
 
         if (logSummary)
         {
@@ -165,6 +166,26 @@ public static class GameDataValidator
         {
             Debug.LogError($"[GameDataValidator] 阶段 '{stageId}' 的会话 '{entry.conversationId}' 为 StoryChat 模式但未解析到 storyDialogue。");
             report.ErrorCount++;
+        }
+    }
+
+    private static void ValidateClues(LoadedCampaignData data, ref ValidationReport report)
+    {
+        List<ContextClueEntry> clues = ContextClueRegistry.GetAllEntries();
+        for (int i = 0; i < clues.Count; i++)
+        {
+            ContextClueEntry clue = clues[i];
+            if (clue == null) continue;
+            if (!string.IsNullOrWhiteSpace(clue.targetCaseId) && !data.Cases.ContainsKey(clue.targetCaseId.Trim()))
+            {
+                Debug.LogWarning($"[GameDataValidator] 线索 '{clue.id}' 指向了不存在的对战关 targetCaseId='{clue.targetCaseId}'。");
+                report.WarningCount++;
+            }
+            if (!string.IsNullOrWhiteSpace(clue.unlockMessageId) && !data.Messages.ContainsKey(clue.unlockMessageId.Trim()))
+            {
+                Debug.LogWarning($"[GameDataValidator] 线索 '{clue.id}' 指向了不存在的解锁卡牌 unlockMessageId='{clue.unlockMessageId}'。");
+                report.WarningCount++;
+            }
         }
     }
 }
