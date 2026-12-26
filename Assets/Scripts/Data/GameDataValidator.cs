@@ -88,6 +88,18 @@ public static class GameDataValidator
                 Debug.LogWarning($"[GameDataValidator] 对战关 '{c.caseId}' 的 initialDistance ({c.initialDistance}) 大于 maxDistance ({c.maxDistance})。");
                 report.WarningCount++;
             }
+            if (c.battleTraits != null)
+            {
+                for (int t = 0; t < c.battleTraits.Count; t++)
+                {
+                    PartnerBattleTrait trait = c.battleTraits[t];
+                    if (trait != null && trait.type == PartnerTraitType.None)
+                    {
+                        Debug.LogWarning($"[GameDataValidator] 对战关 '{c.caseId}' 存在未识别类型的 battleTrait '{trait.displayName}'。");
+                        report.WarningCount++;
+                    }
+                }
+            }
         }
     }
 
@@ -185,6 +197,19 @@ public static class GameDataValidator
             {
                 Debug.LogWarning($"[GameDataValidator] 线索 '{clue.id}' 指向了不存在的解锁卡牌 unlockMessageId='{clue.unlockMessageId}'。");
                 report.WarningCount++;
+            }
+            if (clue.interpretations != null)
+            {
+                for (int k = 0; k < clue.interpretations.Length; k++)
+                {
+                    ClueInterpretationEntry interp = clue.interpretations[k];
+                    if (interp == null) continue;
+                    if (!string.IsNullOrWhiteSpace(interp.unlockMessageId) && !data.Messages.ContainsKey(interp.unlockMessageId.Trim()))
+                    {
+                        Debug.LogWarning($"[GameDataValidator] 线索 '{clue.id}' 的视角 '{interp.id}' 指向了不存在的解锁卡牌 unlockMessageId='{interp.unlockMessageId}'。");
+                        report.WarningCount++;
+                    }
+                }
             }
         }
     }

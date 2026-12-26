@@ -25,6 +25,11 @@ public sealed class SessionEndedState : ISessionState
         return new SendMessageResult { Success = false, FailureReason = "会话已结束" };
     }
 
+    public DraftQueueCommitResult HandleCommitDraftQueue(SessionStateMachine machine, System.Collections.Generic.IReadOnlyList<int> handIndices, bool autoEndTurn)
+    {
+        return new DraftQueueCommitResult { Success = false, FailureReason = "会话已结束" };
+    }
+
     public PartnerTurnResult HandleEndTurn(SessionStateMachine machine)
     {
         return null;

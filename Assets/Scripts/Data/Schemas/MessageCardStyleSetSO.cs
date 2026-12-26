@@ -37,6 +37,30 @@ public struct MessageCardVariantStyle
 [CreateAssetMenu(fileName = "MessageCardStyleSet_Default", menuName = "Distance/Message Card Style Set")]
 public class MessageCardStyleSetSO : ScriptableObject
 {
+    [Header("v3 颜色身份 5 色 9-Slice 气泡基底（通道分离 · 永不被状态篡改）")]
+    public Sprite warmBubbleSprite;
+    public Sprite coolBubbleSprite;
+    public Sprite insightBubbleSprite;
+    public Sprite roseBubbleSprite;
+    public Sprite grayBubbleSprite;
+
+    [Header("v3 正交状态叠加层与实体序号圆标")]
+    public Sprite hoverRingWhiteSprite;
+    public Sprite queuedRingWhiteSprite;
+    public Sprite lockedVeilSprite;
+    public Sprite backlashStripSprite;
+    public Sprite queueOrderBadgeSprite;
+    public Sprite queueOrderBadgeRingSprite;
+
+    [Header("v3 卡面单色线框微图标（替代 Emoji）")]
+    public Sprite chainLinkIcon;
+    public Sprite roleOpenerIcon;
+    public Sprite roleFinisherIcon;
+    public Sprite starSweetIcon;
+    public Sprite warnTriIcon;
+    public Sprite lockIcon;
+    public Sprite absorbNoiseIcon;
+
     [Header("通用辅助 9-Slice 贴图")]
     public Sprite capsuleSprite;
     public Sprite rangeChipSprite;
@@ -179,13 +203,96 @@ public class MessageCardStyleSetSO : ScriptableObject
     public Color disabledChipText = new Color(0.612f, 0.651f, 0.714f, 1f);
     public Color currentDistanceRingColor = new Color(0.137f, 0.169f, 0.227f, 0.85f);
 
-    [Header("6 类消息分类强调色")]
+    [Header("新颜色体系 5 色主色（暖橙 / 青绿 / 靛紫 / 玫瑰 / 灰雾）")]
+    public Color warmColor = new Color(0.918f, 0.345f, 0.047f, 1f);    // #EA580C
+    public Color coolColor = new Color(0.051f, 0.580f, 0.533f, 1f);    // #0D9488
+    public Color insightColor = new Color(0.310f, 0.275f, 0.898f, 1f); // #4F46E5
+    public Color roseColor = new Color(0.882f, 0.114f, 0.282f, 1f);    // #E11D48
+    public Color grayColor = new Color(0.392f, 0.455f, 0.545f, 1f);    // #64748B
+
+    [Header("6 类消息分类强调色（兼容旧引用）")]
     public Color approachColor = new Color(0.231f, 0.510f, 0.965f, 1f);
     public Color retreatColor = new Color(0.173f, 0.573f, 0.549f, 1f);
     public Color resonateColor = new Color(0.882f, 0.463f, 0.239f, 1f);
     public Color transformColor = new Color(0.518f, 0.384f, 0.824f, 1f);
     public Color coreDraftColor = new Color(0.878f, 0.267f, 0.447f, 1f);
     public Color noiseColor = new Color(0.447f, 0.486f, 0.557f, 1f);
+
+    public Color GetCardColor(CardColor color)
+    {
+        switch (color)
+        {
+            case CardColor.Warm: return warmColor;
+            case CardColor.Cool: return coolColor;
+            case CardColor.Insight: return insightColor;
+            case CardColor.Rose: return roseColor;
+            case CardColor.Gray: return grayColor;
+            default: return warmColor;
+        }
+    }
+
+    public static Color GetDefaultCardColor(CardColor color)
+    {
+        switch (color)
+        {
+            case CardColor.Warm: return new Color(0.918f, 0.345f, 0.047f, 1f);    // #EA580C
+            case CardColor.Cool: return new Color(0.051f, 0.580f, 0.533f, 1f);    // #0D9488
+            case CardColor.Insight: return new Color(0.310f, 0.275f, 0.898f, 1f); // #4F46E5
+            case CardColor.Rose: return new Color(0.882f, 0.114f, 0.282f, 1f);    // #E11D48
+            case CardColor.Gray: return new Color(0.392f, 0.455f, 0.545f, 1f);    // #64748B
+            default: return new Color(0.918f, 0.345f, 0.047f, 1f);
+        }
+    }
+
+    public static Color GetCardLightBg(CardColor color)
+    {
+        switch (color)
+        {
+            case CardColor.Warm: return new Color(1.000f, 0.969f, 0.929f, 1f);    // #FFF7ED
+            case CardColor.Cool: return new Color(0.941f, 0.992f, 0.980f, 1f);    // #F0FDFA
+            case CardColor.Insight: return new Color(0.933f, 0.949f, 1.000f, 1f); // #EEF2FF
+            case CardColor.Rose: return new Color(1.000f, 0.945f, 0.949f, 1f);    // #FFF1F2
+            case CardColor.Gray: return new Color(0.945f, 0.961f, 0.976f, 1f);    // #F1F5F9
+            default: return new Color(1.000f, 0.969f, 0.929f, 1f);
+        }
+    }
+
+    public Sprite GetColorBubbleSprite(CardColor color)
+    {
+        switch (color)
+        {
+            case CardColor.Warm: return warmBubbleSprite != null ? warmBubbleSprite : normalStyle.bubbleSprite;
+            case CardColor.Cool: return coolBubbleSprite != null ? coolBubbleSprite : normalStyle.bubbleSprite;
+            case CardColor.Insight: return insightBubbleSprite != null ? insightBubbleSprite : normalStyle.bubbleSprite;
+            case CardColor.Rose: return roseBubbleSprite != null ? roseBubbleSprite : coreDraftReadyStyle.bubbleSprite;
+            case CardColor.Gray: return grayBubbleSprite != null ? grayBubbleSprite : noiseStyle.bubbleSprite;
+            default: return warmBubbleSprite != null ? warmBubbleSprite : normalStyle.bubbleSprite;
+        }
+    }
+
+    public Sprite GetRoleIcon(CardSequenceRole role)
+    {
+        switch (role)
+        {
+            case CardSequenceRole.Opener: return roleOpenerIcon;
+            case CardSequenceRole.Finisher: return roleFinisherIcon;
+            case CardSequenceRole.Bridge: return chainLinkIcon;
+            default: return null;
+        }
+    }
+
+    public Sprite GetCardColorIcon(CardColor color)
+    {
+        switch (color)
+        {
+            case CardColor.Warm: return resonateIcon != null ? resonateIcon : approachIcon;
+            case CardColor.Cool: return retreatIcon;
+            case CardColor.Insight: return transformIcon;
+            case CardColor.Rose: return coreDraftIcon;
+            case CardColor.Gray: return noiseIcon;
+            default: return approachIcon;
+        }
+    }
 
     public MessageCardVariantStyle GetStyle(MessageCardVisualState state)
     {

@@ -1,16 +1,17 @@
 {
   "intents": [
     {
-      "id": "s1_intent_cold_wall",
-      "displayName": "远距筑墙",
-      "description": "在远距离区域触发：对方觉得生分，心防 +4",
-      "dangerZone": { "kind": "FromFarEdge", "valueA": 2 },
+      "id": "s1_intent_mid_boundary",
+      "displayName": "敏感试探线",
+      "description": "在距离 2 触发：半熟不熟的试探最令他烦躁，心防 +3、稳定度 -2（尝试合并两张拉近牌从 3→1 直接跨过！）",
+      "dangerZone": { "kind": "Exact", "valueA": 2 },
       "onHitEffects": [
-        { "type": "ModifyBarrier", "amount": 4 }
+        { "type": "ModifyBarrier", "amount": 3 },
+        { "type": "ModifyStability", "amount": -2 }
       ],
       "onMissEffects": [],
-      "hitReplyLine": "算了，反正隔这么远也聊不到一块去。",
-      "missReplyLine": "（你及时拉近了距离，对方没有把门关上）"
+      "hitReplyLine": "这种不咸不淡的试探，听着反而更累人。",
+      "missReplyLine": "（你干脆利落地越过了尴尬试探区，对话氛围明显松动）"
     },
     {
       "id": "s1_intent_close_spike",
@@ -24,6 +25,18 @@
       "onMissEffects": [],
       "hitReplyLine": "别靠这么近逼我表态，让我静一静！",
       "missReplyLine": "（你保持了舒适的分寸，避开了情绪刺伤）"
+    },
+    {
+      "id": "s1_intent_cold_wall",
+      "displayName": "远距筑墙",
+      "description": "在远距离区域触发：对方觉得生分，心防 +4",
+      "dangerZone": { "kind": "FromFarEdge", "valueA": 2 },
+      "onHitEffects": [
+        { "type": "ModifyBarrier", "amount": 4 }
+      ],
+      "onMissEffects": [],
+      "hitReplyLine": "算了，反正隔这么远也聊不到一块去。",
+      "missReplyLine": "（你及时拉近了距离，对方没有把门关上）"
     }
   ]
 }

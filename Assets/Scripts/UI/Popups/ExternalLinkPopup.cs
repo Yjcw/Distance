@@ -1114,6 +1114,19 @@ public class ExternalLinkPopup : MonoBehaviour
         {
             hoverClueStatusHint = null;
         }
+        else if (entry.HasInterpretations)
+        {
+            if (alreadyCollected)
+            {
+                ClueInterpretationEntry active = ContextClueManager.GetSelectedInterpretation(entry);
+                string badge = active != null && !string.IsNullOrWhiteSpace(active.ruleBadgeName) ? active.ruleBadgeName : active?.DisplayStanceName;
+                hoverClueStatusHint = $"✓ 已按「{badge}」视角收录「{entry.DisplayTitle}」· 点击可重新选择语义解读立场";
+            }
+            else
+            {
+                hoverClueStatusHint = $"✦ 点击选择多义解读视角：「{entry.DisplayTitle}」（共 {entry.interpretations.Length} 种立场 · 可随时在上下文库切换）";
+            }
+        }
         else if (alreadyCollected)
         {
             hoverClueStatusHint = $"✓ 已提取上下文「{entry.DisplayTitle}」· 点击打开上下文挂载面板";

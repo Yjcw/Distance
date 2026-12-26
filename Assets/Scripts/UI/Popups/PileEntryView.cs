@@ -24,7 +24,9 @@ public class PileEntryView : MonoBehaviour
         MessageSO data = instance.Data;
         Font font = UIFontHelper.ResolveDefaultFont();
 
-        Color catColor = styleSet != null ? styleSet.GetCategoryColor(data.category) : DefaultAccent;
+        Color catColor = styleSet != null
+            ? styleSet.GetCardColor(data.color)
+            : MessageCardStyleSetSO.GetDefaultCardColor(data.color);
 
         if (categoryAccentBar != null)
             categoryAccentBar.color = catColor;
@@ -35,7 +37,10 @@ public class PileEntryView : MonoBehaviour
         if (categoryLabelText != null)
         {
             categoryLabelText.font = font;
-            categoryLabelText.text = MessageCardStyleSetSO.GetCategoryLabel(data.category);
+            string roleTag = CardColorHelper.GetRoleLabel(data.sequenceRole);
+            categoryLabelText.text = string.IsNullOrEmpty(roleTag)
+                ? CardColorHelper.GetFullLabel(data.color)
+                : $"{CardColorHelper.GetShortLabel(data.color)} · {roleTag}";
             categoryLabelText.color = catColor;
         }
 

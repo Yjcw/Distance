@@ -293,13 +293,27 @@ public sealed class ConversationRecord
             for (int i = 0; i < appliedBattleClues.Count; i++)
             {
                 ContextClueEntry c = appliedBattleClues[i];
-                if (!string.IsNullOrWhiteSpace(c.battleOpeningNote))
-                    noteParts.Add(c.battleOpeningNote);
-                else
-                    noteParts.Add($"【{c.DisplayTitle}】（{c.FormatEffectSummary()}）");
+                ClueInterpretationEntry interp = ContextClueManager.GetSelectedInterpretation(c);
+                if (interp != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(interp.battleOpeningNote))
+                        noteParts.Add(interp.battleOpeningNote);
+                    else
+                        noteParts.Add($"【{c.DisplayTitle} · {interp.DisplayStanceName}】（{interp.FormatEffectSummary()}）");
 
-                if (!string.IsNullOrWhiteSpace(c.emitFlag))
-                    GameEventBus.Publish(new StoryFlagEvent(ConversationId, c.emitFlag.Trim()));
+                    if (!string.IsNullOrWhiteSpace(interp.emitFlag))
+                        GameEventBus.Publish(new StoryFlagEvent(ConversationId, interp.emitFlag.Trim()));
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(c.battleOpeningNote))
+                        noteParts.Add(c.battleOpeningNote);
+                    else
+                        noteParts.Add($"【{c.DisplayTitle}】（{c.FormatEffectSummary()}）");
+
+                    if (!string.IsNullOrWhiteSpace(c.emitFlag))
+                        GameEventBus.Publish(new StoryFlagEvent(ConversationId, c.emitFlag.Trim()));
+                }
             }
 
             string turnDesc = StateMachine.Context.BaseMaxContextTurns > 0

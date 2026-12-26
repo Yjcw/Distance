@@ -1,88 +1,183 @@
 {
   "messages": [
     {
-      "id": "s1_approach",
-      "displayName": "放慢语气试探",
-      "category": "Approach",
+      "id": "s1_soft_step",
+      "displayName": "轻声示弱",
+      "color": "Warm",
+      "sequenceRole": "None",
       "iconResourcePath": "UI/MessageIcons/Icon_Msg_Approach",
       "tokenCost": 1,
-      "effectSummary": "全距离：心防 -2，拉近 1 格",
+      "effectSummary": "拉近 1 · 心防 -3（暖橙相邻自动合并）",
       "playableZone": { "kind": "Any" },
-      "sweetSpotZone": { "kind": "Any" },
+      "sweetSpotZone": { "kind": "None" },
       "backlashZone": { "kind": "None" },
-      "sweetSpotEffects": [
-        { "type": "ModifyBarrier", "amount": -2 },
-        { "type": "ModifyDistance", "amount": -1 }
+      "sweetSpotEffects": [],
+      "normalEffects": [
+        { "type": "ModifyDistance", "amount": -1 },
+        { "type": "ModifyBarrier", "amount": -3 }
       ],
-      "normalEffects": [],
       "backlashEffects": [],
+      "mergeBonusEffects": [],
+      "sequenceBonusEffects": [],
       "agentLines": [
-        "最近还好吗？之前的事我一直在想。",
-        "我不是来追究对错的，只是想听听你的感受。"
+        "最近还好吗？那天之后我其实一直在反复想这件事。",
+        "我不是来追究对错的，只是觉得那晚我让你一个人扛太久了。"
       ],
-      "partnerSweetReply": "嗯……如果你不是来指责我的，那我可以听听看。",
-      "partnerNormalReply": "还行吧。",
-      "partnerBacklashReply": "现在说这些有什么用？"
+      "partnerSweetReply": "",
+      "partnerNormalReply": "嗯……如果你不是来指责我的，那我可以听听看。",
+      "partnerBacklashReply": ""
     },
     {
-      "id": "s1_retreat",
-      "displayName": "给彼此留白",
-      "category": "Retreat",
+      "id": "s1_empathy_hold",
+      "displayName": "接住委屈",
+      "color": "Warm",
+      "sequenceRole": "None",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Resonate",
+      "tokenCost": 1,
+      "effectSummary": "拉近 1 · 心防 -4（距离 1~2 最佳 -5；合并额外 -2）",
+      "playableZone": { "kind": "Any" },
+      "sweetSpotZone": { "kind": "AbsoluteRange", "valueA": 1, "valueB": 2 },
+      "backlashZone": { "kind": "None" },
+      "sweetSpotEffects": [
+        { "type": "ModifyDistance", "amount": -1 },
+        { "type": "ModifyBarrier", "amount": -5 }
+      ],
+      "normalEffects": [
+        { "type": "ModifyDistance", "amount": -1 },
+        { "type": "ModifyBarrier", "amount": -4 }
+      ],
+      "backlashEffects": [],
+      "mergeBonusEffects": [
+        { "type": "ModifyBarrier", "amount": -2 }
+      ],
+      "sequenceBonusEffects": [],
+      "agentLines": [
+        "听起来那天你一个人扛了好多事，换作我也早就绷不住了。",
+        "那天我太急着讲道理，反而忽略了你其实也很委屈。"
+      ],
+      "partnerSweetReply": "[[hesitate]]……你终于肯承认那天语气太冲了。其实我也不是故意发脾气的。",
+      "partnerNormalReply": "嗯，听你这么说心里稍微松了点。",
+      "partnerBacklashReply": ""
+    },
+    {
+      "id": "s1_listen_echo",
+      "displayName": "倾听回响",
+      "color": "Warm",
+      "sequenceRole": "Opener",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Approach",
+      "tokenCost": 0,
+      "effectSummary": "0T 回 +1T · 起手时下条气泡免反噬",
+      "playableZone": { "kind": "Any" },
+      "sweetSpotZone": { "kind": "None" },
+      "backlashZone": { "kind": "None" },
+      "sweetSpotEffects": [],
+      "normalEffects": [
+        { "type": "ModifyTokens", "amount": 1 }
+      ],
+      "backlashEffects": [],
+      "mergeBonusEffects": [],
+      "sequenceBonusEffects": [
+        { "type": "GrantNextPacketShield", "amount": 1 }
+      ],
+      "agentLines": [
+        "你先别急着解释，我先认真听你说。",
+        "嗯，我在听，你慢慢讲就好。"
+      ],
+      "partnerSweetReply": "",
+      "partnerNormalReply": "……好吧，那你别打断我。",
+      "partnerBacklashReply": ""
+    },
+    {
+      "id": "s1_slow_pace",
+      "displayName": "放慢语气",
+      "color": "Cool",
+      "sequenceRole": "Finisher",
       "iconResourcePath": "UI/MessageIcons/Icon_Msg_Retreat",
       "tokenCost": 1,
-      "effectSummary": "全距离：退远 1 格，抽 1 条消息（躲避近距刺伤）",
+      "effectSummary": "稳态 +2 · 收尾时下轮额外抽 +1",
+      "playableZone": { "kind": "Any" },
+      "sweetSpotZone": { "kind": "None" },
+      "backlashZone": { "kind": "None" },
+      "sweetSpotEffects": [],
+      "normalEffects": [
+        { "type": "ModifyStability", "amount": 2 }
+      ],
+      "backlashEffects": [],
+      "mergeBonusEffects": [],
+      "sequenceBonusEffects": [
+        { "type": "ModifyNextTurnDraw", "amount": 1 }
+      ],
+      "agentLines": [
+        "不用急着现在给我答复，等你觉得舒服一点再说也可以。",
+        "我们先缓一缓气氛，不急着一两句就说清。"
+      ],
+      "partnerSweetReply": "",
+      "partnerNormalReply": "……谢谢你没继续逼问。",
+      "partnerBacklashReply": ""
+    },
+    {
+      "id": "s1_half_step",
+      "displayName": "退半步台阶",
+      "color": "Cool",
+      "sequenceRole": "None",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Retreat",
+      "tokenCost": 1,
+      "effectSummary": "退远 1 · 心防 -2（合并时抵消退远）",
       "playableZone": { "kind": "Any" },
       "sweetSpotZone": { "kind": "None" },
       "backlashZone": { "kind": "None" },
       "sweetSpotEffects": [],
       "normalEffects": [
         { "type": "ModifyDistance", "amount": 1 },
-        { "type": "DrawMessages", "amount": 1 }
+        { "type": "ModifyBarrier", "amount": -2 }
       ],
       "backlashEffects": [],
+      "mergeBonusEffects": [
+        { "type": "ModifyDistance", "amount": -1 }
+      ],
+      "sequenceBonusEffects": [],
       "agentLines": [
-        "不用急着回答，等你觉得舒服一点再说也可以。",
-        "我们先聊点别的，缓一缓气氛吧。"
+        "要是觉得我今天话太多，我就先退半步，绝不越界催你。",
+        "我把空间留给你，你想什么时候开口都行。"
       ],
       "partnerSweetReply": "",
-      "partnerNormalReply": "……好，谢谢你没继续逼问。",
+      "partnerNormalReply": "嗯，这样说话舒服多了。",
       "partnerBacklashReply": ""
     },
     {
-      "id": "s1_resonate",
-      "displayName": "坦诚致歉共鸣",
-      "category": "Resonate",
-      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Resonate",
-      "tokenCost": 2,
-      "effectSummary": "距离 1~2 最佳契合（心防 -6）；远距离越界反噬（稳定度 -2，退远 1 格）",
+      "id": "s1_pivot_bridge",
+      "displayName": "顺势转折",
+      "color": "Insight",
+      "sequenceRole": "Bridge",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Transform",
+      "tokenCost": 1,
+      "effectSummary": "🔗 桥接左右强连合并 · 心防 -3",
       "playableZone": { "kind": "Any" },
-      "sweetSpotZone": { "kind": "AbsoluteRange", "valueA": 1, "valueB": 2 },
-      "backlashZone": { "kind": "FromFarEdge", "valueA": 2 },
-      "sweetSpotEffects": [
-        { "type": "ModifyBarrier", "amount": -6 },
-        { "type": "ModifyDistance", "amount": -1 }
-      ],
+      "sweetSpotZone": { "kind": "None" },
+      "backlashZone": { "kind": "None" },
+      "sweetSpotEffects": [],
       "normalEffects": [
         { "type": "ModifyBarrier", "amount": -3 }
       ],
-      "backlashEffects": [
-        { "type": "ModifyStability", "amount": -2 },
-        { "type": "ModifyDistance", "amount": 1 }
-      ],
+      "backlashEffects": [],
+      "mergeBonusEffects": [],
+      "sequenceBonusEffects": [],
       "agentLines": [
-        "那天我太急着讲道理，反而忽略了你其实也很委屈。"
+        "说到这个，其实我更在意的是——我们别因为一次误会就把彼此推远了。",
+        "换个角度想，我们俩其实都只是太怕对方误会自己。"
       ],
-      "partnerSweetReply": "[[hesitate]]……你终于肯承认那天语气太冲了。其实我也不是故意发脾气的。",
-      "partnerNormalReply": "嗯，我知道了。",
-      "partnerBacklashReply": "隔这么远突然讲这些，听起来像在敷衍我。"
+      "partnerSweetReply": "",
+      "partnerNormalReply": "……你这么一串联，好像确实没那么僵了。",
+      "partnerBacklashReply": ""
     },
     {
       "id": "s1_core_draft",
       "displayName": "未发送的真心 · 给小林",
-      "category": "CoreDraft",
+      "color": "Rose",
+      "sequenceRole": "None",
       "iconResourcePath": "UI/MessageIcons/Icon_Msg_CoreDraft",
       "tokenCost": 0,
-      "effectSummary": "0 Token · 心防归零且进入距离 0 时自动上手，发出即达成理解",
+      "effectSummary": "0T · 心防归零且进入距离 0 时自动上手，发出即达成理解",
       "playableZone": { "kind": "ZeroOnly" },
       "sweetSpotZone": { "kind": "ZeroOnly" },
       "backlashZone": { "kind": "None" },
@@ -91,12 +186,14 @@
       ],
       "normalEffects": [],
       "backlashEffects": [],
+      "mergeBonusEffects": [],
+      "sequenceBonusEffects": [],
       "requiresZeroBarrier": true,
       "autoRetrieveWhenReady": true,
       "agentLines": [
         "其实一直想告诉你：我从来没怪过你，我真的很珍惜我们这段友谊。"
       ],
-      "partnerSweetReply": "……谢谢你愿意把这句话说出来。我也一样，改天一起吃顿饭吧。",
+      "partnerSweetReply": "[[hesitate]]……谢谢你愿意把这句话说出来。我也一样，改天一起吃顿饭吧。",
       "partnerNormalReply": "",
       "partnerBacklashReply": ""
     }

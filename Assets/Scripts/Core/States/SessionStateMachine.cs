@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 /// <summary>
 /// 对话状态机总管（标准状态模式）：
@@ -40,12 +41,26 @@ public sealed class SessionStateMachine
         return Context.PreviewMessage(handIndex);
     }
 
+    public DraftQueuePreview PreviewDraftQueue(IReadOnlyList<int> handIndices)
+    {
+        if (CurrentPhase != SessionPhase.AgentTurn) return null;
+        return DraftQueueResolver.SimulateQueue(Context, handIndices);
+    }
+
     public SendMessageResult SendMessage(int handIndex)
     {
         if (CurrentState == null)
             return new SendMessageResult { Success = false, FailureReason = "会话尚未启动" };
 
         return CurrentState.HandleSendMessage(this, handIndex);
+    }
+
+    public DraftQueueCommitResult CommitDraftQueue(IReadOnlyList<int> handIndices, bool autoEndTurn = true)
+    {
+        if (CurrentState == null)
+            return new DraftQueueCommitResult { Success = false, FailureReason = "会话尚未启动" };
+
+        return CurrentState.HandleCommitDraftQueue(this, handIndices, autoEndTurn);
     }
 
     public PartnerTurnResult EndAgentTurn()

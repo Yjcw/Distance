@@ -29,7 +29,7 @@ public class SessionController : MonoBehaviour
     [SerializeField] private float hesitateDeletePauseSeconds = 1.20f;
 
     private readonly ConversationManager manager = new ConversationManager();
-    private int selectedHandIndex = -1;
+    private readonly List<int> draftQueueHandIndices = new List<int>(DraftQueueResolver.MaxDraftSlots);
     private int selectedStoryReplyIndex = -1;
     private int hoveredHandIndex = -1;
     private int? hoveredPreviewDistance;
@@ -71,6 +71,10 @@ public class SessionController : MonoBehaviour
         hudView.PileViewRequested += HandlePileViewRequested;
         hudView.ContextClueButtonClicked += HandleContextClueButtonClicked;
         hudView.ContextClueApplyAndRestartRequested += RestartSession;
+        hudView.DraftSlotRemoveRequested += HandleDraftSlotRemoved;
+        hudView.DraftSlotMoveRequested += HandleDraftSlotMoved;
+        hudView.DraftQueueClearRequested += HandleDraftQueueCleared;
+        hudView.ActiveCaseResolver = ResolveContextCaseForPreview;
         GameEventBus.Subscribe<ContextClueDrawerRequestedEvent>(HandleContextClueDrawerRequested);
         lastSyncedClockDate = GameClockService.CurrentDateTime.Date;
         GameClockService.ClockChanged += HandleStoryClockChanged;
@@ -93,6 +97,11 @@ public class SessionController : MonoBehaviour
         hudView.PileViewRequested -= HandlePileViewRequested;
         hudView.ContextClueButtonClicked -= HandleContextClueButtonClicked;
         hudView.ContextClueApplyAndRestartRequested -= RestartSession;
+        hudView.DraftSlotRemoveRequested -= HandleDraftSlotRemoved;
+        hudView.DraftSlotMoveRequested -= HandleDraftSlotMoved;
+        hudView.DraftQueueClearRequested -= HandleDraftQueueCleared;
+        if (hudView.ActiveCaseResolver == ResolveContextCaseForPreview)
+            hudView.ActiveCaseResolver = null;
     }
 
     private void Update()
@@ -139,7 +148,7 @@ public class SessionController : MonoBehaviour
             return;
         }
 
-        if (hudView != null && (hudView.IsPilePopupVisible || hudView.IsExternalLinkPopupVisible || hudView.IsContextCluePopupVisible)) return;
+        if (hudView != null && (hudView.IsPilePopupVisible || hudView.IsExternalLinkPopupVisible || hudView.IsContextCluePopupVisible || hudView.IsInterpretationModalVisible)) return;
         if (IsPartnerTyping) return;
 
         if (ActiveConversation.Mode == ConversationMode.StoryChat)
@@ -342,10 +351,11 @@ public class SessionController : MonoBehaviour
 
     private void HandleEscapeKey()
     {
+        if (hudView != null && hudView.IsInterpretationModalVisible) { hudView.HideInterpretationModal(); return; }
         if (hudView != null && hudView.IsContextCluePopupVisible) { hudView.HideContextCluePopup(); return; }
         if (hudView != null && hudView.IsExternalLinkPopupVisible) { hudView.HideExternalLinkPopup(); return; }
         if (hudView != null && hudView.IsPilePopupVisible) { hudView.HidePilePopup(); return; }
-        if (selectedHandIndex >= 0) { SelectHandCard(-1); return; }
+        if (draftQueueHandIndices.Count > 0) { HandleDraftQueueCleared(); return; }
         if (selectedStoryReplyIndex >= 0) { SelectStoryReply(-1); return; }
         if (ActiveConversation != null) DeselectConversation();
     }
@@ -410,28 +420,28 @@ public class SessionController : MonoBehaviour
     {
         if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
         {
-            if (selectedHandIndex >= 0) HandleSendClicked();
+            if (draftQueueHandIndices.Count > 0) HandleSendClicked();
+            return;
+        }
+        if (kb.backspaceKey.wasPressedThisFrame)
+        {
+            if (draftQueueHandIndices.Count > 0)
+                HandleDraftSlotRemoved(draftQueueHandIndices.Count - 1);
             return;
         }
         if (kb.spaceKey.wasPressedThisFrame) { HandleEndTurnClicked(); return; }
-        if (kb.digit1Key.wasPressedThisFrame) ToggleOrSendBattle(0);
-        else if (kb.digit2Key.wasPressedThisFrame) ToggleOrSendBattle(1);
-        else if (kb.digit3Key.wasPressedThisFrame) ToggleOrSendBattle(2);
-        else if (kb.digit4Key.wasPressedThisFrame) ToggleOrSendBattle(3);
-        else if (kb.digit5Key.wasPressedThisFrame) ToggleOrSendBattle(4);
-        else if (kb.digit6Key.wasPressedThisFrame) ToggleOrSendBattle(5);
+        if (kb.digit1Key.wasPressedThisFrame) HandleMessageClicked(0);
+        else if (kb.digit2Key.wasPressedThisFrame) HandleMessageClicked(1);
+        else if (kb.digit3Key.wasPressedThisFrame) HandleMessageClicked(2);
+        else if (kb.digit4Key.wasPressedThisFrame) HandleMessageClicked(3);
+        else if (kb.digit5Key.wasPressedThisFrame) HandleMessageClicked(4);
+        else if (kb.digit6Key.wasPressedThisFrame) HandleMessageClicked(5);
     }
 
     private void ToggleOrSendStory(int idx)
     {
         if (selectedStoryReplyIndex == idx) HandleSendClicked();
         else HandleStoryReplyClicked(idx);
-    }
-
-    private void ToggleOrSendBattle(int idx)
-    {
-        if (selectedHandIndex == idx) HandleSendClicked();
-        else HandleMessageClicked(idx);
     }
 
     private void HandleStoryReplyClicked(int optionIndex)
@@ -462,58 +472,261 @@ public class SessionController : MonoBehaviour
         if (ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle) return;
         if (StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn) return;
 
-        if (selectedHandIndex == handIndex) { SelectHandCard(-1); return; }
-        MessagePreview preview = StateMachine.PreviewMessage(handIndex);
-        if (preview != null && preview.CanSend) SelectHandCard(handIndex);
+        SessionContext ctx = StateMachine.Context;
+        if (handIndex < 0 || handIndex >= ctx.Hand.Count || ctx.Hand[handIndex]?.Data == null) return;
+
+        int existingPos = draftQueueHandIndices.IndexOf(handIndex);
+        if (existingPos >= 0)
+        {
+            draftQueueHandIndices.RemoveAt(existingPos);
+            RefreshDraftQueueAndHand();
+            return;
+        }
+
+        if (draftQueueHandIndices.Count >= DraftQueueResolver.MaxDraftSlots)
+        {
+            if (hudView != null) hudView.ShowHudToast($"单回合草稿队列最多排入 {DraftQueueResolver.MaxDraftSlots} 张话术卡");
+            return;
+        }
+
+        // 基于当前队列预计落点与心防校验是否解锁（允许先放破防卡再接 0 格真心底牌）
+        DraftQueuePreview curPrev = StateMachine.PreviewDraftQueue(draftQueueHandIndices);
+        int projDist = curPrev != null && curPrev.Slots.Count > 0 ? curPrev.PredictedDistance : ctx.CurrentDistance;
+        int projBarrier = curPrev != null && curPrev.Slots.Count > 0 ? curPrev.PredictedBarrierAfter : ctx.CurrentBarrier;
+        DistanceFitState fit = ctx.Hand[handIndex].Data.EvaluateFit(projDist, ctx.MaxDistance, projBarrier);
+        if (fit == DistanceFitState.Locked)
+        {
+            if (hudView != null) hudView.ShowHudToast("该话术卡在当前预计距离或心防下暂未解锁");
+            return;
+        }
+
+        draftQueueHandIndices.Add(handIndex);
+        RefreshDraftQueueAndHand();
     }
 
-    private void SelectHandCard(int handIndex)
+    private void HandleDraftSlotRemoved(int queueSlotIndex)
     {
-        selectedHandIndex = handIndex;
-        bool canSend = StateMachine != null && StateMachine.CurrentPhase == SessionPhase.AgentTurn;
-        if (hudView != null) hudView.SetSelectedHandIndex(selectedHandIndex, canSend);
-        RefreshPreviewFromInteraction();
+        if (IsPartnerTyping) return;
+        if (queueSlotIndex < 0 || queueSlotIndex >= draftQueueHandIndices.Count) return;
+        draftQueueHandIndices.RemoveAt(queueSlotIndex);
+        RefreshDraftQueueAndHand();
+    }
+
+    private void HandleDraftSlotMoved(int queueSlotIndex, int delta)
+    {
+        if (IsPartnerTyping) return;
+        int targetIdx = queueSlotIndex + delta;
+        if (queueSlotIndex < 0 || queueSlotIndex >= draftQueueHandIndices.Count) return;
+        if (targetIdx < 0 || targetIdx >= draftQueueHandIndices.Count) return;
+
+        int tmp = draftQueueHandIndices[queueSlotIndex];
+        draftQueueHandIndices[queueSlotIndex] = draftQueueHandIndices[targetIdx];
+        draftQueueHandIndices[targetIdx] = tmp;
+        RefreshDraftQueueAndHand();
+    }
+
+    private void HandleDraftQueueCleared()
+    {
+        if (IsPartnerTyping || draftQueueHandIndices.Count == 0) return;
+        draftQueueHandIndices.Clear();
+        RefreshDraftQueueAndHand();
     }
 
     private void HandleSendClicked()
     {
         if (IsPartnerTyping || ActiveConversation == null) return;
         if (ActiveConversation.Mode == ConversationMode.StoryChat) { SendSelectedStoryReply(); return; }
-        if (ActiveConversation.Mode != ConversationMode.Battle || StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn || selectedHandIndex < 0) return;
+        if (ActiveConversation.Mode != ConversationMode.Battle || StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn) return;
+        if (draftQueueHandIndices.Count == 0) return;
+
+        DraftQueuePreview check = StateMachine.PreviewDraftQueue(draftQueueHandIndices);
+        if (check == null || !check.CanCommit)
+        {
+            if (hudView != null && check != null && check.HasTokenDeficit)
+                hudView.ShowHudToast("草稿队列费用超支，请调整排布顺序或移除部分卡牌");
+            return;
+        }
 
         ConversationRecord targetConv = ActiveConversation;
-        bool wasBarrierPositive = StateMachine.Context.CurrentBarrier > 0;
-        SendMessageResult res = StateMachine.SendMessage(selectedHandIndex);
-        if (res == null || !res.Success) return;
+        List<int> toCommit = new List<int>(draftQueueHandIndices);
+        DraftQueueCommitResult commitRes = StateMachine.CommitDraftQueue(toCommit, autoEndTurn: true);
+        if (commitRes == null || !commitRes.Success) return;
 
-        bool zeroJustUnlocked = wasBarrierPositive && StateMachine.Context.ZeroDistanceUnlocked;
         ResetInteractionSelection();
+        if (hudView != null)
+            hudView.RefreshDraftQueue(null, isInteractable: false, canCommitNow: false);
 
-        string agentLine = res.SentMessage != null ? res.SentMessage.GetAgentLine() : null;
-        if (!string.IsNullOrEmpty(agentLine))
-            AppendChatToRecord(targetConv, ChatSenderRole.Agent, "AGENT", agentLine, ChatDeliveryState.Sending);
+        int nextTurn = StateMachine.Context.CurrentContextTurn;
+        bool isOngoing = StateMachine.Context.Outcome == SessionOutcome.Ongoing;
 
-        string partnerReply = res.SentMessage != null ? ResolvePartnerReply(res.SentMessage.Data, res.FitState) : null;
-        string summary = res.Summary;
+        StartDraftCommitSequence(targetConv, commitRes, isOngoing, nextTurn);
+    }
 
-        Action finishBattleSend = () =>
+    private void StartDraftCommitSequence(
+        ConversationRecord targetConv,
+        DraftQueueCommitResult commitRes,
+        bool isOngoingAfterPartner,
+        int nextTurnNumber)
+    {
+        FlushAndCancelTyping();
+
+        int packetsDelivered = 0;
+        bool partnerTurnDelivered = false;
+
+        Action finishAll = () =>
         {
-            if (!string.IsNullOrEmpty(summary))
-                AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, summary);
-            GameEventBus.Publish(new BattleMessageSentEvent(targetConv.ConversationId, res, zeroJustUnlocked));
+            if (commitRes.PacketResults.Count > 0)
+            {
+                DraftPacketExecutionResult lastPkt = commitRes.PacketResults[commitRes.PacketResults.Count - 1];
+                SendMessageResult synthetic = new SendMessageResult
+                {
+                    Success = true,
+                    SentMessage = lastPkt.SentMessages.Count > 0 ? lastPkt.SentMessages[0] : null,
+                    FitState = lastPkt.HighlightFitState,
+                    BarrierDelta = commitRes.TotalBarrierDelta,
+                    StabilityDelta = commitRes.TotalStabilityDelta,
+                    DistanceBefore = commitRes.DistanceBefore,
+                    DistanceAfter = commitRes.DistanceAfter,
+                    RetrievedCoreDraftCount = commitRes.RetrievedCoreDraftCount,
+                    TriggeredComplete = commitRes.TriggeredComplete,
+                    Summary = commitRes.Summary
+                };
+                GameEventBus.Publish(new BattleMessageSentEvent(targetConv.ConversationId, synthetic, commitRes.ZeroBarrierJustUnlocked));
+            }
+            if (commitRes.PartnerTurnResult != null)
+                GameEventBus.Publish(new BattlePartnerTurnEvent(targetConv.ConversationId, commitRes.PartnerTurnResult));
+
             SyncAll();
         };
 
-        if (!string.IsNullOrEmpty(partnerReply))
+        flushPendingTypingAction = () =>
         {
-            if (hudView != null) hudView.SetSelectedHandIndex(-1, false);
-            StartTypingSequence(targetConv, targetConv.DisplayName, new[] { partnerReply }, finishBattleSend, ComputeReadDelay(agentLine), transitionAgentDelivery: true);
-        }
-        else
+            for (int i = packetsDelivered; i < commitRes.PacketResults.Count; i++)
+            {
+                DraftPacketExecutionResult pkt = commitRes.PacketResults[i];
+                if (!string.IsNullOrWhiteSpace(pkt.CombinedAgentLine))
+                    AppendChatToRecord(targetConv, ChatSenderRole.Agent, "AGENT", pkt.CombinedAgentLine, ChatDeliveryState.Read);
+                if (!string.IsNullOrWhiteSpace(pkt.Summary))
+                    AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, pkt.Summary);
+                if (!string.IsNullOrWhiteSpace(pkt.PartnerReplyLine) && (commitRes.TriggeredComplete || commitRes.PartnerTurnResult == null))
+                    AppendChatToRecord(targetConv, ChatSenderRole.Partner, targetConv.DisplayName, pkt.PartnerReplyLine);
+            }
+            packetsDelivered = commitRes.PacketResults.Count;
+
+            if (!partnerTurnDelivered && commitRes.PartnerTurnResult != null)
+            {
+                PartnerTurnResult pr = commitRes.PartnerTurnResult;
+                string intentReply = pr.Intent != null ? (pr.Hit ? pr.Intent.hitReplyLine : pr.Intent.missReplyLine) : null;
+                if (!string.IsNullOrWhiteSpace(intentReply))
+                    AppendChatToRecord(targetConv, ChatSenderRole.Partner, targetConv.DisplayName, intentReply);
+                if (!string.IsNullOrWhiteSpace(pr.Summary))
+                    AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, pr.Summary);
+                if (isOngoingAfterPartner)
+                    AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, $"—— 第 {nextTurnNumber} 轮上下文开始 ——");
+                partnerTurnDelivered = true;
+            }
+
+            finishAll();
+        };
+
+        activeTypingCoroutine = StartCoroutine(RunDraftCommitRoutine(
+            targetConv,
+            commitRes,
+            isOngoingAfterPartner,
+            nextTurnNumber,
+            val => packetsDelivered = val,
+            () => partnerTurnDelivered = true,
+            finishAll));
+    }
+
+    private IEnumerator RunDraftCommitRoutine(
+        ConversationRecord targetConv,
+        DraftQueueCommitResult commitRes,
+        bool isOngoingAfterPartner,
+        int nextTurnNumber,
+        Action<int> setPacketsDelivered,
+        Action markPartnerTurnDelivered,
+        Action onComplete)
+    {
+        // 1. 逐条气泡发出（同色/桥接已合并为单条长气泡，异色则逐条发出）
+        for (int i = 0; i < commitRes.PacketResults.Count; i++)
         {
-            SetAgentDelivery(targetConv, ChatDeliveryState.Read);
-            finishBattleSend();
+            DraftPacketExecutionResult pkt = commitRes.PacketResults[i];
+            if (!string.IsNullOrWhiteSpace(pkt.CombinedAgentLine))
+            {
+                AppendChatToRecord(targetConv, ChatSenderRole.Agent, "AGENT", pkt.CombinedAgentLine, ChatDeliveryState.Sending);
+                yield return new WaitForSecondsRealtime(0.16f);
+                SetAgentDelivery(targetConv, ChatDeliveryState.Delivered);
+                yield return new WaitForSecondsRealtime(0.16f);
+                SetAgentDelivery(targetConv, ChatDeliveryState.Read);
+            }
+
+            if (!string.IsNullOrWhiteSpace(pkt.Summary))
+                AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, pkt.Summary);
+
+            bool shouldPlayPacketReply = !string.IsNullOrWhiteSpace(pkt.PartnerReplyLine) &&
+                                         (commitRes.TriggeredComplete || commitRes.ConnectionBroken || commitRes.PartnerTurnResult == null);
+            if (shouldPlayPacketReply)
+            {
+                yield return RunSinglePartnerTypingLine(targetConv, targetConv.DisplayName, pkt.PartnerReplyLine, 0.32f);
+            }
+
+            setPacketsDelivered(i + 1);
+            if (i + 1 < commitRes.PacketResults.Count)
+                yield return new WaitForSecondsRealtime(0.24f);
         }
+
+        // 2. 自动进入对方回应轮演出（单回合仅发送一次）
+        if (commitRes.PartnerTurnResult != null)
+        {
+            PartnerTurnResult pr = commitRes.PartnerTurnResult;
+            string intentReply = pr.Intent != null ? (pr.Hit ? pr.Intent.hitReplyLine : pr.Intent.missReplyLine) : null;
+            if (!string.IsNullOrWhiteSpace(intentReply))
+            {
+                yield return RunSinglePartnerTypingLine(targetConv, targetConv.DisplayName, intentReply, 0.42f);
+            }
+            if (!string.IsNullOrWhiteSpace(pr.Summary))
+                AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, pr.Summary);
+            if (isOngoingAfterPartner)
+                AppendChatToRecord(targetConv, ChatSenderRole.System, string.Empty, $"—— 第 {nextTurnNumber} 轮上下文开始 ——");
+            markPartnerTurnDelivered();
+        }
+
+        activeTypingCoroutine = null;
+        flushPendingTypingAction = null;
+        if (hudView != null) hudView.SetPartnerTyping(false);
+        onComplete?.Invoke();
+    }
+
+    private IEnumerator RunSinglePartnerTypingLine(ConversationRecord targetConv, string senderName, string rawLine, float preWait)
+    {
+        if (preWait > 0f)
+            yield return new WaitForSecondsRealtime(preWait);
+
+        ChatMarkupHelper.TryExtractHesitation(rawLine, out string cleanLine, out int hesitateCount, out float hesitateDuration, out float customPause);
+        float deletePause = customPause > 0f ? customPause : hesitateDeletePauseSeconds;
+
+        for (int h = 0; h < hesitateCount; h++)
+        {
+            if (ActiveConversation == targetConv && hudView != null)
+                hudView.SetPartnerTyping(true, senderName, targetConv.Avatar);
+            yield return new WaitForSecondsRealtime(hesitateDuration);
+
+            if (hudView != null)
+                hudView.SetPartnerTyping(false, softPauseBubble: true);
+            yield return new WaitForSecondsRealtime(deletePause);
+        }
+
+        if (ActiveConversation == targetConv && hudView != null)
+            hudView.SetPartnerTyping(true, senderName, targetConv.Avatar);
+
+        float duration = ComputeTypingDuration(cleanLine);
+        yield return new WaitForSecondsRealtime(duration);
+
+        if (hudView != null)
+            hudView.SetPartnerTyping(false);
+
+        AppendChatToRecord(targetConv, ChatSenderRole.Partner, senderName, rawLine);
     }
 
     private void SendSelectedStoryReply()
@@ -668,15 +881,16 @@ public class SessionController : MonoBehaviour
 
         hudView.RefreshHeaderForMode(ActiveConversation.DisplayName, ConversationMode.Battle, StateMachine.CurrentPhase, ctx.CurrentContextTurn, ctx.MaxContextTurns, ActiveConversation.Avatar, ctx.ContextTurnReduction);
         hudView.RefreshBarrierAndIntent(ctx.CurrentBarrier, ctx.MaxBarrier, ctx.CurrentIntent, ctx.MaxDistance);
-        hudView.RefreshDistanceTrack(ctx.CurrentDistance, ctx.MaxDistance, ctx.ZeroDistanceUnlocked, ctx.CurrentIntent, hoveredPreviewDistance);
         hudView.RefreshActionBar(ctx.CurrentStability, ctx.MaxStability, ctx.CurrentTokens, ctx.MaxTokens, ctx.DrawPile.Count, ctx.DiscardPile.Count, ctx.ExhaustPile.Count, isAgentTurn);
-        hudView.RefreshHand(ctx.Hand, ctx.CurrentDistance, ctx.MaxDistance, ctx.CurrentBarrier, ctx.CurrentTokens);
 
-        if (!isAgentTurn || selectedHandIndex < 0 || selectedHandIndex >= ctx.Hand.Count || !(StateMachine.PreviewMessage(selectedHandIndex)?.CanSend ?? false))
-            selectedHandIndex = -1;
+        // 清理越界的草稿索引
+        for (int i = draftQueueHandIndices.Count - 1; i >= 0; i--)
+        {
+            if (!isAgentTurn || draftQueueHandIndices[i] < 0 || draftQueueHandIndices[i] >= ctx.Hand.Count)
+                draftQueueHandIndices.RemoveAt(i);
+        }
 
-        hudView.SetSelectedHandIndex(selectedHandIndex, isAgentTurn);
-        RefreshPreviewFromInteraction();
+        RefreshDraftQueueAndHand();
 
         if (ctx.Outcome == SessionOutcome.Completed)
         {
@@ -700,35 +914,194 @@ public class SessionController : MonoBehaviour
         }
     }
 
-    private void RefreshPreviewFromInteraction()
+    private void RefreshDraftQueueAndHand()
     {
-        int activeIndex = hoveredHandIndex >= 0 ? hoveredHandIndex : selectedHandIndex;
-        int previewTokenCost = 0;
+        if (hudView == null || ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle || StateMachine == null)
+            return;
 
-        if (ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle
-            || activeIndex < 0 || StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn)
+        SessionContext ctx = StateMachine.Context;
+        bool isAgentTurn = StateMachine.CurrentPhase == SessionPhase.AgentTurn && !IsPartnerTyping;
+        DraftQueuePreview queuePreview = isAgentTurn ? StateMachine.PreviewDraftQueue(draftQueueHandIndices) : null;
+
+        int projDist = queuePreview != null && queuePreview.Slots.Count > 0 ? queuePreview.PredictedDistance : ctx.CurrentDistance;
+        int projBarrier = queuePreview != null && queuePreview.Slots.Count > 0 ? queuePreview.PredictedBarrierAfter : ctx.CurrentBarrier;
+        int projTokens = queuePreview != null && queuePreview.Slots.Count > 0 ? Mathf.Max(0, queuePreview.RemainingTokens) : ctx.CurrentTokens;
+
+        List<MessageCardDynamicContext> handDynamics = BuildHandDynamicContexts(ctx, queuePreview);
+        hudView.RefreshHand(ctx.Hand, projDist, ctx.MaxDistance, projBarrier, projTokens, draftQueueHandIndices, handDynamics);
+        hudView.RefreshDraftQueue(queuePreview, isAgentTurn, queuePreview != null && queuePreview.CanCommit);
+        hudView.RefreshBattleBuffs(ctx.BuildPartnerBuffDescriptors(), ctx.BuildAgentBuffDescriptors(queuePreview));
+        RefreshPreviewFromInteraction();
+    }
+
+    /// <summary>
+    /// 基于 DraftQueueResolver 同源规则，为每张手牌实时计算：
+    /// 1. 是否可与草稿栏末位自动融合（显眼联动提示）；
+    /// 2. 合并/排列角色/上下文解读规则是否会带来临时数值改变（异色高亮显示）。
+    /// </summary>
+    private List<MessageCardDynamicContext> BuildHandDynamicContexts(SessionContext ctx, DraftQueuePreview queuePreview)
+    {
+        List<MessageCardDynamicContext> list = new List<MessageCardDynamicContext>(ctx.Hand.Count);
+        bool disableAutoMerge = ctx.HasClueRule(ClueBattleRuleType.DisableAutoMergeForPacketBonus);
+        bool absorbGray = ctx.HasClueRule(ClueBattleRuleType.AbsorbGrayNoise);
+        int bonusBarrierPerMerge = ctx.GetClueRuleTotalValue(ClueBattleRuleType.BonusBarrierPerMerge);
+        int mergeTokenRefund = ctx.GetClueRuleTotalValue(ClueBattleRuleType.MergeTokenRefund);
+        int absorbGrayValue = ctx.GetClueRuleTotalValue(ClueBattleRuleType.AbsorbGrayNoise);
+        bool queueFull = draftQueueHandIndices.Count >= DraftQueueResolver.MaxDraftSlots;
+
+        MessageSO tailCard = null;
+        bool tailAlreadyMerged = false;
+        if (draftQueueHandIndices.Count > 0)
         {
-            hoveredPreviewDistance = null;
+            int tailHandIdx = draftQueueHandIndices[draftQueueHandIndices.Count - 1];
+            if (tailHandIdx >= 0 && tailHandIdx < ctx.Hand.Count && ctx.Hand[tailHandIdx] != null)
+                tailCard = ctx.Hand[tailHandIdx].Data;
+            if (queuePreview != null && queuePreview.Packets.Count > 0)
+                tailAlreadyMerged = queuePreview.Packets[queuePreview.Packets.Count - 1].IsMerged;
         }
-        else
-        {
-            MessagePreview preview = StateMachine.PreviewMessage(activeIndex);
-            hoveredPreviewDistance = preview != null && preview.CanSend ? (int?)preview.PredictedDistance : null;
 
-            var hand = StateMachine.Context.Hand;
-            if (hand != null && activeIndex < hand.Count && hand[activeIndex]?.Data != null && (preview == null || preview.FitState != DistanceFitState.Locked))
-                previewTokenCost = hand[activeIndex].Data.tokenCost;
-        }
-
-        if (hudView != null)
+        for (int i = 0; i < ctx.Hand.Count; i++)
         {
-            hudView.PreviewTokenCost(previewTokenCost);
-            if (ActiveConversation != null && ActiveConversation.Mode == ConversationMode.Battle && StateMachine != null)
+            MessageCardDynamicContext dyn = new MessageCardDynamicContext
             {
-                SessionContext ctx = StateMachine.Context;
-                hudView.RefreshDistanceTrack(ctx.CurrentDistance, ctx.MaxDistance, ctx.ZeroDistanceUnlocked, ctx.CurrentIntent, hoveredPreviewDistance);
+                AbsorbGrayNoiseActive = absorbGray
+            };
+
+            MessageInstance inst = ctx.Hand[i];
+            MessageSO data = inst != null ? inst.Data : null;
+            if (data == null)
+            {
+                list.Add(dyn);
+                continue;
+            }
+
+            int queuedSlotIndex = draftQueueHandIndices.IndexOf(i);
+            if (queuedSlotIndex >= 0 && queuePreview != null)
+            {
+                // 已入队卡：从当前队列预览的所属 Packet 精确读取是否已触发合并 / 起手 / 收尾
+                DraftPacketPreview ownerPacket = null;
+                for (int p = 0; p < queuePreview.Packets.Count; p++)
+                {
+                    var pkt = queuePreview.Packets[p];
+                    for (int s = 0; s < pkt.Slots.Count; s++)
+                    {
+                        if (pkt.Slots[s].HandIndex == i)
+                        {
+                            ownerPacket = pkt;
+                            break;
+                        }
+                    }
+                    if (ownerPacket != null) break;
+                }
+
+                if (ownerPacket != null)
+                {
+                    if (ownerPacket.IsMerged)
+                    {
+                        dyn.MergeBonusWillTrigger = true;
+                        AccumulateEffectDeltas(data.mergeBonusEffects, ref dyn);
+                        // 仅在合并包中首张带心防或首张卡上标注额外解读破防/回费，避免整包重复叠加视觉误解
+                        if (ownerPacket.Slots.Count > 0 && ownerPacket.Slots[0].HandIndex == i)
+                        {
+                            if (bonusBarrierPerMerge > 0) dyn.BonusBarrierDelta -= bonusBarrierPerMerge;
+                            if (mergeTokenRefund > 0) dyn.BonusTokensDelta += mergeTokenRefund;
+                        }
+                        if (data.color == CardColor.Gray && absorbGrayValue > 0)
+                            dyn.BonusBarrierDelta -= absorbGrayValue;
+                    }
+
+                    bool isFirstPkt = ownerPacket.PacketIndex == 0;
+                    bool isLastPkt = ownerPacket.PacketIndex == queuePreview.Packets.Count - 1;
+                    if ((data.sequenceRole == CardSequenceRole.Opener && isFirstPkt) ||
+                        (data.sequenceRole == CardSequenceRole.Finisher && isLastPkt))
+                    {
+                        dyn.SequenceRoleWillTrigger = true;
+                        AccumulateEffectDeltas(data.sequenceBonusEffects, ref dyn);
+                    }
+                }
+            }
+            else
+            {
+                // 未入队手牌：检查点击排入草稿栏末尾时是否会立即融合！
+                if (!queueFull && tailCard != null && DraftQueueResolver.ShouldMergeAdjacent(tailCard, data, disableAutoMerge, absorbGray))
+                {
+                    dyn.CanMergeWithDraftTail = true;
+                    dyn.MergeBonusWillTrigger = true;
+                    AccumulateEffectDeltas(data.mergeBonusEffects, ref dyn);
+
+                    // 如果末尾原本是孤立单卡，点这张融合进来就会立刻激活【深度安抚】/【合并回费】
+                    if (!tailAlreadyMerged)
+                    {
+                        if (bonusBarrierPerMerge > 0) dyn.BonusBarrierDelta -= bonusBarrierPerMerge;
+                        if (mergeTokenRefund > 0) dyn.BonusTokensDelta += mergeTokenRefund;
+                    }
+                    if (data.color == CardColor.Gray && absorbGrayValue > 0)
+                        dyn.BonusBarrierDelta -= absorbGrayValue;
+                }
+
+                // 空草稿时，起手牌点击即为首个气泡，直接提示起手将生效
+                if (draftQueueHandIndices.Count == 0 && data.sequenceRole == CardSequenceRole.Opener)
+                {
+                    dyn.SequenceRoleWillTrigger = true;
+                    AccumulateEffectDeltas(data.sequenceBonusEffects, ref dyn);
+                }
+            }
+
+            list.Add(dyn);
+        }
+
+        return list;
+    }
+
+    private static void AccumulateEffectDeltas(List<SessionEffect> effects, ref MessageCardDynamicContext dyn)
+    {
+        if (effects == null) return;
+        for (int i = 0; i < effects.Count; i++)
+        {
+            SessionEffect eff = effects[i];
+            if (eff == null) continue;
+            switch (eff.type)
+            {
+                case SessionEffectType.ModifyBarrier: dyn.BonusBarrierDelta += eff.amount; break;
+                case SessionEffectType.ModifyDistance: dyn.BonusDistanceDelta += eff.amount; break;
+                case SessionEffectType.ModifyStability: dyn.BonusStabilityDelta += eff.amount; break;
+                case SessionEffectType.ModifyTokens: dyn.BonusTokensDelta += eff.amount; break;
             }
         }
+    }
+
+    private void RefreshPreviewFromInteraction()
+    {
+        if (hudView == null || ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle || StateMachine == null)
+            return;
+
+        SessionContext ctx = StateMachine.Context;
+        bool isAgentTurn = StateMachine.CurrentPhase == SessionPhase.AgentTurn && !IsPartnerTyping;
+        int previewTokenSpend = 0;
+        hoveredPreviewDistance = null;
+
+        if (isAgentTurn)
+        {
+            List<int> simList = new List<int>(draftQueueHandIndices);
+            if (hoveredHandIndex >= 0 && hoveredHandIndex < ctx.Hand.Count &&
+                !simList.Contains(hoveredHandIndex) && simList.Count < DraftQueueResolver.MaxDraftSlots)
+            {
+                simList.Add(hoveredHandIndex);
+            }
+
+            if (simList.Count > 0)
+            {
+                DraftQueuePreview prev = StateMachine.PreviewDraftQueue(simList);
+                if (prev != null)
+                {
+                    hoveredPreviewDistance = prev.PredictedDistance;
+                    previewTokenSpend = Mathf.Max(0, ctx.CurrentTokens - prev.RemainingTokens);
+                }
+            }
+        }
+
+        hudView.PreviewTokenCost(previewTokenSpend);
+        hudView.RefreshDistanceTrack(ctx.CurrentDistance, ctx.MaxDistance, ctx.ZeroDistanceUnlocked, ctx.CurrentIntent, hoveredPreviewDistance);
     }
 
     public bool HasActiveConversation => ActiveConversation != null;
@@ -947,7 +1320,7 @@ public class SessionController : MonoBehaviour
 
     private void ResetInteractionSelection()
     {
-        selectedHandIndex = -1;
+        draftQueueHandIndices.Clear();
         selectedStoryReplyIndex = -1;
         hoveredHandIndex = -1;
         hoveredPreviewDistance = null;

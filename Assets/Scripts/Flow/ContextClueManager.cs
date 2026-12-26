@@ -14,6 +14,7 @@ public static class ContextClueManager
     private static readonly HashSet<string> CollectedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly List<string> MountedOrder = new List<string>();
     private static readonly HashSet<string> MountedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, string> SelectedInterpretations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     public static int CollectedCount => CollectedOrder.Count;
     public static int MountedCount => MountedOrder.Count;
@@ -25,6 +26,7 @@ public static class ContextClueManager
         CollectedSet.Clear();
         MountedOrder.Clear();
         MountedSet.Clear();
+        SelectedInterpretations.Clear();
     }
 
     public static bool IsCollected(string clueId)
@@ -89,6 +91,105 @@ public static class ContextClueManager
         return list;
     }
 
+    public static string GetSelectedInterpretationId(string clueId)
+    {
+        if (string.IsNullOrWhiteSpace(clueId)) return string.Empty;
+        string key = clueId.Trim();
+        if (SelectedInterpretations.TryGetValue(key, out string interpId) && !string.IsNullOrWhiteSpace(interpId))
+            return interpId;
+
+        ContextClueEntry entry = ContextClueRegistry.Get(key);
+        ClueInterpretationEntry def = entry?.FindInterpretation(null);
+        return def != null ? def.id : string.Empty;
+    }
+
+    public static ClueInterpretationEntry GetSelectedInterpretation(ContextClueEntry entry)
+    {
+        if (entry == null || !entry.HasInterpretations) return null;
+        string chosenId = GetSelectedInterpretationId(entry.id);
+        return entry.FindInterpretation(chosenId);
+    }
+
+    /// <summary>设置某条上下文线索的语义解读立场（若尚未提取则同步收录）</summary>
+    public static bool CollectWithInterpretation(
+        string clueId,
+        string interpretationId,
+        string fallbackQuote,
+        string sourceLabel,
+        string sourceLinkId,
+        out ContextClueEntry resolvedEntry,
+        out bool isNewlyCollected)
+    {
+        resolvedEntry = null;
+        isNewlyCollected = false;
+        if (string.IsNullOrWhiteSpace(clueId)) return false;
+
+        string key = clueId.Trim();
+        resolvedEntry = ContextClueRegistry.GetOrCreateFallback(key, fallbackQuote, sourceLabel, sourceLinkId);
+        if (resolvedEntry == null) return false;
+
+        ClueInterpretationEntry interp = resolvedEntry.FindInterpretation(interpretationId);
+        if (interp != null)
+            SelectedInterpretations[key] = interp.id;
+
+        isNewlyCollected = CollectedSet.Add(key);
+        if (isNewlyCollected)
+            CollectedOrder.Add(key);
+
+        GameEventBus.Publish(new ContextClueCollectedEvent(key, resolvedEntry, isNewlyCollected));
+        if (interp != null)
+            GameEventBus.Publish(new ContextClueInterpretationChangedEvent(key, interp.id));
+        return true;
+    }
+
+    /// <summary>在上下文库中切换已提取线索的解读视角（已挂载且新视角会超支轮数时返回 false）</summary>
+    public static bool TrySetInterpretation(string clueId, string interpretationId, SessionCaseSO activeCase, out string failReason)
+    {
+        failReason = null;
+        if (string.IsNullOrWhiteSpace(clueId))
+        {
+            failReason = "线索编号无效";
+            return false;
+        }
+
+        string key = clueId.Trim();
+        ContextClueEntry entry = ContextClueRegistry.Get(key);
+        if (entry == null || !entry.HasInterpretations)
+        {
+            failReason = "该线索无可选解读视角";
+            return false;
+        }
+
+        ClueInterpretationEntry nextInterp = entry.FindInterpretation(interpretationId);
+        if (nextInterp == null)
+        {
+            failReason = "未找到目标解读视角";
+            return false;
+        }
+
+        string prevId = GetSelectedInterpretationId(key);
+        if (string.Equals(prevId, nextInterp.id, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (MountedSet.Contains(key) && activeCase != null && activeCase.maxContextTurns > 0 && entry.AppliesToCase(activeCase))
+        {
+            int oldCost = entry.GetEffectiveTurnCost(prevId);
+            int newCost = Mathf.Max(0, nextInterp.contextTurnCost);
+            int nextTotal = ComputeMountedTurnCost(activeCase) - oldCost + newCost;
+            if (activeCase.maxContextTurns - nextTotal < 1)
+            {
+                failReason = $"切换此视角需额外占用轮数，本场至少需保留 1 轮上下文（基础 {activeCase.maxContextTurns} 轮）";
+                return false;
+            }
+        }
+
+        SelectedInterpretations[key] = nextInterp.id;
+        GameEventBus.Publish(new ContextClueInterpretationChangedEvent(key, nextInterp.id));
+        if (MountedSet.Contains(key))
+            GameEventBus.Publish(new ContextClueMountChangedEvent(key, true, MountedOrder.Count, ComputeMountedTurnCost()));
+        return true;
+    }
+
     /// <summary>返回当前所有已挂载线索的上下文轮数总消耗（可选按指定对战关过滤适用项）</summary>
     public static int ComputeMountedTurnCost(SessionCaseSO caseConfig = null)
     {
@@ -98,7 +199,7 @@ public static class ContextClueManager
             ContextClueEntry entry = ContextClueRegistry.Get(MountedOrder[i]);
             if (entry == null) continue;
             if (caseConfig != null && !entry.AppliesToCase(caseConfig)) continue;
-            total += Mathf.Max(0, entry.contextTurnCost);
+            total += entry.GetEffectiveTurnCost(GetSelectedInterpretationId(entry.id));
         }
         return total;
     }
@@ -149,7 +250,8 @@ public static class ContextClueManager
         // 检查上下文窗口预算底线（若当前关有轮数限制且该线索适用于当前关，至少保留 1 轮上下文）
         if (activeCase != null && activeCase.maxContextTurns > 0 && entry.AppliesToCase(activeCase))
         {
-            int nextCost = ComputeMountedTurnCost(activeCase) + Mathf.Max(0, entry.contextTurnCost);
+            int entryCost = entry.GetEffectiveTurnCost(GetSelectedInterpretationId(key));
+            int nextCost = ComputeMountedTurnCost(activeCase) + entryCost;
             if (activeCase.maxContextTurns - nextCost < 1)
             {
                 failReason = $"上下文窗口不足：本场至少需保留 1 轮可用上下文（基础 {activeCase.maxContextTurns} 轮）";
@@ -180,21 +282,52 @@ public static class ContextClueManager
             if (entry == null || !entry.AppliesToCase(caseConfig)) continue;
 
             appliedClues.Add(entry);
-            mod.ContextTurnReduction += Mathf.Max(0, entry.contextTurnCost);
-            mod.InitialBarrierReduction += Mathf.Max(0, entry.initialBarrierReduction);
-            mod.BonusStability += entry.bonusStability;
-            mod.InitialDistanceShift += entry.initialDistanceShift;
-
-            if (!string.IsNullOrWhiteSpace(entry.unlockMessageId))
+            ClueInterpretationEntry interp = GetSelectedInterpretation(entry);
+            if (interp != null)
             {
-                MessageSO bonusMsg = caseConfig.FindExtraMessage(entry.unlockMessageId);
-                if (bonusMsg == null && campaignMessages != null)
-                    campaignMessages.TryGetValue(entry.unlockMessageId.Trim(), out bonusMsg);
+                mod.ContextTurnReduction += Mathf.Max(0, interp.contextTurnCost);
+                mod.InitialBarrierReduction += Mathf.Max(0, interp.initialBarrierReduction);
+                mod.BonusStability += interp.bonusStability;
+                mod.InitialDistanceShift += interp.initialDistanceShift;
 
-                if (bonusMsg != null)
+                ActiveClueRule activeRule = interp.BuildActiveRule(entry);
+                if (activeRule != null)
                 {
-                    if (mod.BonusMessages == null) mod.BonusMessages = new List<MessageSO>();
-                    mod.BonusMessages.Add(bonusMsg);
+                    if (mod.ActiveRules == null) mod.ActiveRules = new List<ActiveClueRule>();
+                    mod.ActiveRules.Add(activeRule);
+                }
+
+                if (!string.IsNullOrWhiteSpace(interp.unlockMessageId))
+                {
+                    MessageSO bonusMsg = caseConfig.FindExtraMessage(interp.unlockMessageId);
+                    if (bonusMsg == null && campaignMessages != null)
+                        campaignMessages.TryGetValue(interp.unlockMessageId.Trim(), out bonusMsg);
+
+                    if (bonusMsg != null)
+                    {
+                        if (mod.BonusMessages == null) mod.BonusMessages = new List<MessageSO>();
+                        mod.BonusMessages.Add(bonusMsg);
+                    }
+                }
+            }
+            else
+            {
+                mod.ContextTurnReduction += Mathf.Max(0, entry.contextTurnCost);
+                mod.InitialBarrierReduction += Mathf.Max(0, entry.initialBarrierReduction);
+                mod.BonusStability += entry.bonusStability;
+                mod.InitialDistanceShift += entry.initialDistanceShift;
+
+                if (!string.IsNullOrWhiteSpace(entry.unlockMessageId))
+                {
+                    MessageSO bonusMsg = caseConfig.FindExtraMessage(entry.unlockMessageId);
+                    if (bonusMsg == null && campaignMessages != null)
+                        campaignMessages.TryGetValue(entry.unlockMessageId.Trim(), out bonusMsg);
+
+                    if (bonusMsg != null)
+                    {
+                        if (mod.BonusMessages == null) mod.BonusMessages = new List<MessageSO>();
+                        mod.BonusMessages.Add(bonusMsg);
+                    }
                 }
             }
         }
@@ -202,7 +335,7 @@ public static class ContextClueManager
         return appliedClues.Count > 0 ? mod : null;
     }
 
-    /// <summary>生成当前已挂载线索的指纹串，用于检测玩家在战斗中途是否修改了上下文挂载配置</summary>
+    /// <summary>生成当前已挂载线索与解读视角的指纹串，用于检测玩家在战斗中途是否修改了挂载或解读视角</summary>
     public static string BuildMountedSignature(SessionCaseSO caseConfig)
     {
         if (MountedOrder.Count == 0) return string.Empty;
@@ -211,7 +344,10 @@ public static class ContextClueManager
         {
             ContextClueEntry entry = ContextClueRegistry.Get(MountedOrder[i]);
             if (entry != null && (caseConfig == null || entry.AppliesToCase(caseConfig)))
-                ids.Add(entry.id);
+            {
+                string interpId = GetSelectedInterpretationId(entry.id);
+                ids.Add(string.IsNullOrEmpty(interpId) ? entry.id : $"{entry.id}:{interpId}");
+            }
         }
         ids.Sort(StringComparer.OrdinalIgnoreCase);
         return string.Join("|", ids);

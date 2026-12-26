@@ -50,6 +50,21 @@ public class SessionCaseSO : ScriptableObject
     [Header("对方意图循环序列")]
     public List<PartnerIntentSO> intentLoop = new List<PartnerIntentSO>();
 
+    [Header("对手性格特质 Buff（battleTraits）")]
+    public List<PartnerBattleTrait> battleTraits = new List<PartnerBattleTrait>();
+
+    /// <summary>按类型查找对手性格特质</summary>
+    public PartnerBattleTrait FindTrait(PartnerTraitType traitType)
+    {
+        if (battleTraits == null) return null;
+        for (int i = 0; i < battleTraits.Count; i++)
+        {
+            if (battleTraits[i] != null && battleTraits[i].type == traitType)
+                return battleTraits[i];
+        }
+        return null;
+    }
+
     /// <summary>按 ID 查找可注入的衍生消息资产</summary>
     public MessageSO FindExtraMessage(string messageId)
     {

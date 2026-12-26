@@ -89,8 +89,9 @@ public class DistanceSlotView : MonoBehaviour
 
         if (visualRoot != null)
         {
-            float targetScale = (isCurrent || isPreviewTarget) ? 1.04f : 1f;
-            visualRoot.localScale = Vector3.one * targetScale;
+            // 严禁非整数 localScale 缩放（会令 Legacy UI.Text 动态字库双线性发糊），改为整数像素微抬保持文字 100% 锐利
+            visualRoot.localScale = Vector3.one;
+            visualRoot.anchoredPosition = new Vector2(0f, (isCurrent || isPreviewTarget) ? 3f : 0f);
         }
 
         if (isLocked)

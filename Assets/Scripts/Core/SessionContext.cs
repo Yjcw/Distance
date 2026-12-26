@@ -12,6 +12,7 @@ public sealed class SessionContextModifier
     public int BonusStability;
     public int InitialDistanceShift;
     public List<MessageSO> BonusMessages;
+    public List<ActiveClueRule> ActiveRules;
 }
 
 /// <summary>
@@ -36,6 +37,7 @@ public sealed class SessionContext
     private readonly List<MessageInstance> hand = new List<MessageInstance>();
     private readonly List<MessageInstance> discardPile = new List<MessageInstance>();
     private readonly List<MessageInstance> exhaustPile = new List<MessageInstance>();
+    private readonly List<ActiveClueRule> activeClueRules = new List<ActiveClueRule>();
 
     private Random rng;
     private int nextInstanceId = 1;
@@ -53,6 +55,7 @@ public sealed class SessionContext
 
     public int CurrentTokens { get; private set; }
     public int MaxTokens => CaseConfig != null ? CaseConfig.tokensPerTurn : 3;
+    public int PendingNextTurnBonusDraw { get; private set; }
     public int CurrentContextTurn { get; private set; }
     public int BaseMaxContextTurns => CaseConfig != null ? CaseConfig.maxContextTurns : 0;
     public int ContextTurnReduction { get; private set; }
@@ -74,6 +77,7 @@ public sealed class SessionContext
     public IReadOnlyList<MessageInstance> Hand => hand;
     public IReadOnlyList<MessageInstance> DiscardPile => discardPile;
     public IReadOnlyList<MessageInstance> ExhaustPile => exhaustPile;
+    public IReadOnlyList<ActiveClueRule> ActiveClueRules => activeClueRules;
 
     public PartnerIntentSO CurrentIntent
     {
@@ -95,11 +99,22 @@ public sealed class SessionContext
         hand.Clear();
         discardPile.Clear();
         exhaustPile.Clear();
+        activeClueRules.Clear();
+        PendingNextTurnBonusDraw = 0;
 
         ContextTurnReduction = modifier != null ? Math.Max(0, modifier.ContextTurnReduction) : 0;
         int barrierReduction = modifier != null ? Math.Max(0, modifier.InitialBarrierReduction) : 0;
         bonusStabilityModifier = modifier != null ? modifier.BonusStability : 0;
         int distanceShift = modifier != null ? modifier.InitialDistanceShift : 0;
+
+        if (modifier != null && modifier.ActiveRules != null)
+        {
+            for (int i = 0; i < modifier.ActiveRules.Count; i++)
+            {
+                if (modifier.ActiveRules[i] != null && modifier.ActiveRules[i].ruleType != ClueBattleRuleType.None)
+                    activeClueRules.Add(modifier.ActiveRules[i]);
+            }
+        }
 
         CurrentBarrier = Math.Max(0, caseConfig.maxBarrier - barrierReduction);
         CurrentStability = MaxStability;
@@ -153,6 +168,195 @@ public sealed class SessionContext
     public void RefreshTokens() => CurrentTokens = MaxTokens;
 
     public void SpendTokens(int cost) => CurrentTokens = Math.Max(0, CurrentTokens - Math.Max(0, cost));
+
+    public void ModifyTokens(int delta) => CurrentTokens = Math.Max(0, CurrentTokens + delta);
+
+    public void SetTokens(int tokens) => CurrentTokens = Math.Max(0, tokens);
+
+    public void AddNextTurnBonusDraw(int amount)
+    {
+        if (amount > 0) PendingNextTurnBonusDraw += amount;
+    }
+
+    public int ConsumePendingNextTurnBonusDraw()
+    {
+        int bonus = PendingNextTurnBonusDraw;
+        PendingNextTurnBonusDraw = 0;
+        return bonus;
+    }
+
+    public void AdjustBarrierRaw(int delta)
+    {
+        CurrentBarrier = Math.Max(0, Math.Min(MaxBarrier, CurrentBarrier + delta));
+    }
+
+    public void AdjustStabilityRaw(int delta)
+    {
+        CurrentStability = Math.Max(0, Math.Min(MaxStability, CurrentStability + delta));
+    }
+
+    public void SetDistanceClamped(int rawDistance)
+    {
+        CurrentDistance = ClampDistance(rawDistance);
+    }
+
+    public bool RemoveInstanceFromHand(MessageInstance instance)
+    {
+        if (instance == null) return false;
+        return hand.Remove(instance);
+    }
+
+    public int InjectExtraMessagesToDiscard(string messageId, int count)
+    {
+        MessageSO extra = CaseConfig != null ? CaseConfig.FindExtraMessage(messageId) : null;
+        if (extra == null) return 0;
+        int injectCount = Math.Max(1, count);
+        for (int n = 0; n < injectCount; n++)
+            discardPile.Add(new MessageInstance(nextInstanceId++, extra, n));
+        return injectCount;
+    }
+
+    public bool HasClueRule(ClueBattleRuleType ruleType)
+    {
+        for (int i = 0; i < activeClueRules.Count; i++)
+        {
+            if (activeClueRules[i] != null && activeClueRules[i].ruleType == ruleType)
+                return true;
+        }
+        return false;
+    }
+
+    public int GetClueRuleTotalValue(ClueBattleRuleType ruleType)
+    {
+        int total = 0;
+        for (int i = 0; i < activeClueRules.Count; i++)
+        {
+            if (activeClueRules[i] != null && activeClueRules[i].ruleType == ruleType)
+                total += activeClueRules[i].ruleValue;
+        }
+        return total;
+    }
+
+    public bool TryGetPartnerTrait(PartnerTraitType traitType, out PartnerBattleTrait trait)
+    {
+        trait = CaseConfig != null ? CaseConfig.FindTrait(traitType) : null;
+        return trait != null;
+    }
+
+    /// <summary>检查当前局是否激活了指定类型的上下文解读被动规则</summary>
+    public bool HasActiveClueRule(ClueBattleRuleType ruleType)
+    {
+        for (int i = 0; i < activeClueRules.Count; i++)
+        {
+            if (activeClueRules[i] != null && activeClueRules[i].ruleType == ruleType)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>生成当前对战对手的性格特质 Buff 胶囊数据（供 StatusIntentBanner 内嵌展示）</summary>
+    public List<BattleBuffDescriptor> BuildPartnerBuffDescriptors()
+    {
+        List<BattleBuffDescriptor> list = new List<BattleBuffDescriptor>();
+        if (CaseConfig == null || CaseConfig.battleTraits == null) return list;
+
+        for (int i = 0; i < CaseConfig.battleTraits.Count; i++)
+        {
+            PartnerBattleTrait t = CaseConfig.battleTraits[i];
+            if (t == null || t.type == PartnerTraitType.None) continue;
+
+            BattleBuffIconType iconType = t.type == PartnerTraitType.AntiSpam ? BattleBuffIconType.AntiSpam
+                : (t.type == PartnerTraitType.AntiEssay ? BattleBuffIconType.AntiEssay : BattleBuffIconType.PathMine);
+            string name = string.IsNullOrWhiteSpace(t.displayName) ? t.type.ToString() : t.displayName.Trim();
+
+            list.Add(new BattleBuffDescriptor
+            {
+                Id = $"trait_{t.type}_{i}",
+                BadgeText = name,
+                Title = name,
+                Description = string.IsNullOrWhiteSpace(t.description) ? "对手性格特质" : t.description.Trim(),
+                Source = BattleBuffSource.PartnerTrait,
+                IconType = iconType,
+                AccentColor = CardColor.Rose,
+                IsWarningStyle = true
+            });
+        }
+
+        return list;
+    }
+
+    /// <summary>生成当前我方 Agent 已激活的上下文解读模组与当轮语境 Buff 胶囊数据</summary>
+    public List<BattleBuffDescriptor> BuildAgentBuffDescriptors(DraftQueuePreview preview = null)
+    {
+        List<BattleBuffDescriptor> list = new List<BattleBuffDescriptor>();
+        for (int i = 0; i < activeClueRules.Count; i++)
+        {
+            ActiveClueRule rule = activeClueRules[i];
+            if (rule == null || rule.ruleType == ClueBattleRuleType.None) continue;
+
+            BattleBuffIconType iconType = ResolveClueRuleIconType(rule.ruleType);
+            string badge = string.IsNullOrWhiteSpace(rule.badgeName) ? rule.ruleType.ToString() : rule.badgeName.Trim();
+
+            list.Add(new BattleBuffDescriptor
+            {
+                Id = $"clue_{rule.clueId}_{rule.interpretationId}",
+                BadgeText = badge,
+                Title = string.IsNullOrWhiteSpace(rule.sourceLabel) ? badge : $"{badge} · {rule.sourceLabel}",
+                Description = string.IsNullOrWhiteSpace(rule.description) ? "外部上下文解读生效中" : rule.description.Trim(),
+                Source = BattleBuffSource.ContextClue,
+                IconType = iconType,
+                AccentColor = rule.color,
+                IsWarningStyle = false
+            });
+        }
+
+        if (PendingNextTurnBonusDraw > 0)
+        {
+            list.Add(new BattleBuffDescriptor
+            {
+                Id = "turn_next_draw",
+                BadgeText = $"下轮抽+{PendingNextTurnBonusDraw}",
+                Title = "收尾延续 · 下轮过牌",
+                Description = $"下一轮开始时将额外抽取 {PendingNextTurnBonusDraw} 张话术卡。",
+                Source = BattleBuffSource.TurnContext,
+                IconType = BattleBuffIconType.DrawSpark,
+                AccentColor = CardColor.Cool,
+                IsWarningStyle = false
+            });
+        }
+
+        if (preview != null && preview.SkippedDangerTiles.Count > 0)
+        {
+            string tiles = string.Join("/", preview.SkippedDangerTiles);
+            list.Add(new BattleBuffDescriptor
+            {
+                Id = "preview_skip_danger",
+                BadgeText = $"跨过{tiles}格",
+                Title = "合并位移避雷",
+                Description = $"当前草稿队列将直接跨过危险格 {tiles}，免受路径反噬！",
+                Source = BattleBuffSource.TurnContext,
+                IconType = BattleBuffIconType.SkipCheck,
+                AccentColor = CardColor.Cool,
+                IsWarningStyle = false
+            });
+        }
+
+        return list;
+    }
+
+    private static BattleBuffIconType ResolveClueRuleIconType(ClueBattleRuleType ruleType)
+    {
+        switch (ruleType)
+        {
+            case ClueBattleRuleType.BonusBarrierPerMerge: return BattleBuffIconType.MergeBonus;
+            case ClueBattleRuleType.CoolProtectsNext: return BattleBuffIconType.ShieldLeaf;
+            case ClueBattleRuleType.DisableAutoMergeForPacketBonus: return BattleBuffIconType.MultiBubble;
+            case ClueBattleRuleType.AbsorbGrayNoise: return BattleBuffIconType.AbsorbNoise;
+            case ClueBattleRuleType.MergeTokenRefund: return BattleBuffIconType.TokenRefund;
+            case ClueBattleRuleType.OpenerDrawBonus: return BattleBuffIconType.DrawSpark;
+            default: return BattleBuffIconType.DrawSpark;
+        }
+    }
 
     public void AdvanceIntentCursor()
     {
@@ -299,7 +503,7 @@ public sealed class SessionContext
                     break;
 
                 case SessionEffectType.ConsumeHandByCategory:
-                    int consumed = ConsumeHandCategory(eff.targetCategory);
+                    int consumed = ConsumeHandByColor(eff.ResolvedTargetColor);
                     delta.ConsumedCount += consumed;
                     if (consumed > 0)
                     {
@@ -310,6 +514,14 @@ public sealed class SessionContext
                     {
                         CurrentBarrier = Math.Max(0, Math.Min(MaxBarrier, CurrentBarrier + eff.fallbackAmount));
                     }
+                    break;
+
+                case SessionEffectType.ModifyTokens:
+                    ModifyTokens(eff.amount);
+                    break;
+
+                case SessionEffectType.ModifyNextTurnDraw:
+                    AddNextTurnBonusDraw(eff.amount);
                     break;
 
                 case SessionEffectType.TriggerSessionComplete:
@@ -374,7 +586,7 @@ public sealed class SessionContext
                         pushToMax = true;
                         break;
                     case SessionEffectType.ConsumeHandByCategory:
-                        int matchCount = CountOtherHandCategory(handIndex, eff.targetCategory);
+                        int matchCount = CountOtherHandByColor(handIndex, eff.ResolvedTargetColor);
                         if (matchCount > 0)
                         {
                             simBarrier = Math.Max(0, Math.Min(MaxBarrier, simBarrier + matchCount * eff.amount));
@@ -408,12 +620,12 @@ public sealed class SessionContext
         };
     }
 
-    private int ConsumeHandCategory(MessageCategory category)
+    public int ConsumeHandByColor(CardColor color)
     {
         int count = 0;
         for (int i = hand.Count - 1; i >= 0; i--)
         {
-            if (hand[i]?.Data != null && hand[i].Data.category == category)
+            if (hand[i]?.Data != null && hand[i].Data.color == color)
             {
                 exhaustPile.Add(hand[i]);
                 hand.RemoveAt(i);
@@ -423,13 +635,13 @@ public sealed class SessionContext
         return count;
     }
 
-    private int CountOtherHandCategory(int excludeHandIndex, MessageCategory category)
+    private int CountOtherHandByColor(int excludeHandIndex, CardColor color)
     {
         int count = 0;
         for (int i = 0; i < hand.Count; i++)
         {
             if (i == excludeHandIndex) continue;
-            if (hand[i]?.Data != null && hand[i].Data.category == category)
+            if (hand[i]?.Data != null && hand[i].Data.color == color)
                 count++;
         }
         return count;

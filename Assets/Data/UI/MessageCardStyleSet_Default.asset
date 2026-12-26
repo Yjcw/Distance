@@ -12,6 +12,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0fae6ffc22cf0a04a8a1f75a32b3a030, type: 3}
   m_Name: MessageCardStyleSet_Default
   m_EditorClassIdentifier: 
+  warmBubbleSprite: {fileID: 21300000, guid: ce5534ecbc1f1bb40bd4de72f73846e7, type: 3}
+  coolBubbleSprite: {fileID: 21300000, guid: 1b80f6ea94d5a734b8f0e2421c2d944c, type: 3}
+  insightBubbleSprite: {fileID: 21300000, guid: ad0b61a41be72e6489505615168863e0, type: 3}
+  roseBubbleSprite: {fileID: 21300000, guid: 8793e54211bd11f4694f42701a5a960d, type: 3}
+  grayBubbleSprite: {fileID: 21300000, guid: 859e2b8344114da469e29f8e8dbb2b7f, type: 3}
+  hoverRingWhiteSprite: {fileID: 21300000, guid: 4cc210a5d23622c4da4345b52f319a85, type: 3}
+  queuedRingWhiteSprite: {fileID: 21300000, guid: de585c45539138f49987cb822dbbb382, type: 3}
+  lockedVeilSprite: {fileID: 21300000, guid: f2a4b412396cf314d9118655454f444b, type: 3}
+  backlashStripSprite: {fileID: 21300000, guid: c23a144eac4df42438a8bc64647f36f1, type: 3}
+  queueOrderBadgeSprite: {fileID: 21300000, guid: 2d68a1e8b7f26c448b9be46b666f3715, type: 3}
+  queueOrderBadgeRingSprite: {fileID: 21300000, guid: bc0fc923e15679b4fa5e21170149387c, type: 3}
+  chainLinkIcon: {fileID: 21300000, guid: edd482a591be35a44a003ac0925c1b26, type: 3}
+  roleOpenerIcon: {fileID: 21300000, guid: 694a20575a6086f48961ca4f591f20d0, type: 3}
+  roleFinisherIcon: {fileID: 21300000, guid: 6e12068fe366dcc4fa1d92200a6588ad, type: 3}
+  starSweetIcon: {fileID: 21300000, guid: c74c38d88c505c44597941ec4eb56966, type: 3}
+  warnTriIcon: {fileID: 21300000, guid: 9730378154dd4424b86dc4088deb26df, type: 3}
+  lockIcon: {fileID: 21300000, guid: f72794e356f7e7d4a97cd42879ed1dcc, type: 3}
+  absorbNoiseIcon: {fileID: 21300000, guid: 827034b202f476e45b9d7f2eb0a749a2, type: 3}
   capsuleSprite: {fileID: 21300000, guid: 427184283cebcc24f964776a2ce8be49, type: 3}
   rangeChipSprite: {fileID: 21300000, guid: c87204c3cad710b4c8fc6b6713ead9aa, type: 3}
   hoverRingSprite: {fileID: 21300000, guid: 2fd2f3d5ffce8be4bb8b037115ca3cdf, type: 3}
@@ -131,6 +149,11 @@ MonoBehaviour:
   disabledChipBg: {r: 0.894, g: 0.914, b: 0.941, a: 1}
   disabledChipText: {r: 0.612, g: 0.651, b: 0.714, a: 1}
   currentDistanceRingColor: {r: 0.137, g: 0.169, b: 0.227, a: 0.85}
+  warmColor: {r: 0.918, g: 0.345, b: 0.047, a: 1}
+  coolColor: {r: 0.051, g: 0.58, b: 0.533, a: 1}
+  insightColor: {r: 0.31, g: 0.275, b: 0.898, a: 1}
+  roseColor: {r: 0.882, g: 0.114, b: 0.282, a: 1}
+  grayColor: {r: 0.392, g: 0.455, b: 0.545, a: 1}
   approachColor: {r: 0.231, g: 0.51, b: 0.965, a: 1}
   retreatColor: {r: 0.173, g: 0.573, b: 0.549, a: 1}
   resonateColor: {r: 0.882, g: 0.463, b: 0.239, a: 1}

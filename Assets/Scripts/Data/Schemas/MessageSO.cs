@@ -7,6 +7,9 @@ public class MessageSO : ScriptableObject
     [Header("基础信息")]
     public string id = "new_message";
     public string displayName = "新消息";
+    public CardColor color = CardColor.Warm;
+    public CardSequenceRole sequenceRole = CardSequenceRole.None;
+    [Tooltip("过渡兼容字段（由 GameDataLoader 自动与 color 同步）")]
     public MessageCategory category = MessageCategory.Approach;
     [Min(0)] public int tokenCost = 1;
     [TextArea(1, 3)] public string effectSummary;
@@ -20,6 +23,10 @@ public class MessageSO : ScriptableObject
     public List<SessionEffect> sweetSpotEffects = new List<SessionEffect>();
     public List<SessionEffect> normalEffects = new List<SessionEffect>();
     public List<SessionEffect> backlashEffects = new List<SessionEffect>();
+    [Tooltip("与相邻卡牌合并为复合气泡时触发的额外效果")]
+    public List<SessionEffect> mergeBonusEffects = new List<SessionEffect>();
+    [Tooltip("满足排列角色（起手/收尾）时触发的额外效果")]
+    public List<SessionEffect> sequenceBonusEffects = new List<SessionEffect>();
 
     [Header("特殊机制开关")]
     [Tooltip("是否必须对方心防归零后才能发送（如核心真心草稿）")]

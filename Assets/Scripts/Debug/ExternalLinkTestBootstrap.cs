@@ -78,7 +78,7 @@ public class ExternalLinkTestBootstrap : MonoBehaviour
             return;
         }
 
-        if (hudView != null && (hudView.IsExternalLinkPopupVisible || hudView.IsContextCluePopupVisible))
+        if (hudView != null && (hudView.IsExternalLinkPopupVisible || hudView.IsContextCluePopupVisible || hudView.IsInterpretationModalVisible))
             return;
 
         int digit = ReadPressedDigit(kb);

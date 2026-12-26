@@ -62,13 +62,13 @@ public class PileViewerPopup : MonoBehaviour
             }
         }
 
-        // 查看待抽池时按分类与名称排序展示，防止透视真实抽牌顺序
+        // 查看待抽池时按颜色与名称排序展示，防止透视真实抽牌顺序
         if (hideTrueOrder)
         {
             displayList.Sort((a, b) =>
             {
-                int catCmp = a.Data.category.CompareTo(b.Data.category);
-                if (catCmp != 0) return catCmp;
+                int colorCmp = a.Data.color.CompareTo(b.Data.color);
+                if (colorCmp != 0) return colorCmp;
                 return string.CompareOrdinal(a.Data.displayName, b.Data.displayName);
             });
         }

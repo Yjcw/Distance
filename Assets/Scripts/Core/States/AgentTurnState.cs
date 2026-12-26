@@ -18,7 +18,8 @@ public sealed class AgentTurnState : ISessionState
 
         ctx.IncrementContextTurn();
         ctx.RefreshTokens();
-        ctx.DrawMessages(ctx.CaseConfig.handDrawCount);
+        int bonusDraw = ctx.ConsumePendingNextTurnBonusDraw();
+        ctx.DrawMessages(ctx.CaseConfig.handDrawCount + bonusDraw);
         ctx.TryRetrieveReadyCoreDrafts();
     }
 
@@ -91,6 +92,38 @@ public sealed class AgentTurnState : ISessionState
         else if (ctx.CurrentStability <= 0)
         {
             machine.TransitionTo(new SessionEndedState(SessionOutcome.Failed, SessionFailReason.ConnectionBroken));
+        }
+
+        return res;
+    }
+
+    public DraftQueueCommitResult HandleCommitDraftQueue(SessionStateMachine machine, IReadOnlyList<int> handIndices, bool autoEndTurn)
+    {
+        SessionContext ctx = machine.Context;
+        DraftQueueCommitResult res = DraftQueueResolver.ExecuteQueue(ctx, handIndices);
+        if (res == null || !res.Success)
+            return res;
+
+        if (res.TriggeredComplete)
+        {
+            machine.TransitionTo(new SessionEndedState(SessionOutcome.Completed, SessionFailReason.None));
+            return res;
+        }
+
+        if (res.ConnectionBroken || ctx.CurrentStability <= 0)
+        {
+            res.ConnectionBroken = true;
+            machine.TransitionTo(new SessionEndedState(SessionOutcome.Failed, SessionFailReason.ConnectionBroken));
+            return res;
+        }
+
+        // 新战斗循环核心规则：单回合仅发送一次，结算完草稿队列后自动进入对方回应轮
+        if (autoEndTurn)
+        {
+            ctx.DiscardAllHand();
+            ctx.LastPartnerTurnResult = null;
+            machine.TransitionTo(new PartnerTurnState());
+            res.PartnerTurnResult = ctx.LastPartnerTurnResult;
         }
 
         return res;

@@ -12,6 +12,7 @@ using UnityEngine.UI;
 /// </summary>
 public class ContextCluePopup : MonoBehaviour
 {
+    private BattleUISkinSetSO skin;
     private GameObject modalRoot;
     private CanvasGroup backdropCg;
     private CanvasGroup cardCg;
@@ -59,7 +60,7 @@ public class ContextCluePopup : MonoBehaviour
     private static readonly Color AccentEmeraldFg = new Color(0.016f, 0.471f, 0.341f, 1f);
     private static readonly Color MutedPillBg = new Color(0.918f, 0.933f, 0.957f, 1f);
 
-    public static ContextCluePopup CreateUnder(Transform popupOverlayParent)
+    public static ContextCluePopup CreateUnder(Transform popupOverlayParent, BattleUISkinSetSO skinSet = null)
     {
         if (popupOverlayParent == null) return null;
         GameObject go = new GameObject("ContextCluePopup", typeof(RectTransform));
@@ -71,6 +72,7 @@ public class ContextCluePopup : MonoBehaviour
         rt.offsetMax = Vector2.zero;
 
         ContextCluePopup popup = go.AddComponent<ContextCluePopup>();
+        popup.skin = skinSet;
         popup.BuildHierarchy();
         popup.HideImmediate();
         return popup;
@@ -80,12 +82,14 @@ public class ContextCluePopup : MonoBehaviour
     {
         GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleClueDataChanged);
         GameEventBus.Subscribe<ContextClueMountChangedEvent>(HandleMountDataChanged);
+        GameEventBus.Subscribe<ContextClueInterpretationChangedEvent>(HandleInterpretationDataChanged);
     }
 
     private void OnDisable()
     {
         GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleClueDataChanged);
         GameEventBus.Unsubscribe<ContextClueMountChangedEvent>(HandleMountDataChanged);
+        GameEventBus.Unsubscribe<ContextClueInterpretationChangedEvent>(HandleInterpretationDataChanged);
     }
 
     private void HandleClueDataChanged(ContextClueCollectedEvent evt)
@@ -94,6 +98,11 @@ public class ContextCluePopup : MonoBehaviour
     }
 
     private void HandleMountDataChanged(ContextClueMountChangedEvent evt)
+    {
+        if (IsVisible) RebuildList();
+    }
+
+    private void HandleInterpretationDataChanged(ContextClueInterpretationChangedEvent evt)
     {
         if (IsVisible) RebuildList();
     }
@@ -243,16 +252,29 @@ public class ContextCluePopup : MonoBehaviour
         bool focused = !string.IsNullOrEmpty(focusedClueId) &&
                        string.Equals(clue.id, focusedClueId, StringComparison.OrdinalIgnoreCase);
         bool applicable = boundCase == null || clue.AppliesToCase(boundCase);
+        string selectedInterpId = ContextClueManager.GetSelectedInterpretationId(clue.id);
+        ClueInterpretationEntry activeInterp = ContextClueManager.GetSelectedInterpretation(clue);
+        int effectiveCost = clue.GetEffectiveTurnCost(selectedInterpId);
+        Color interpAccent = activeInterp != null
+            ? MessageCardStyleSetSO.GetDefaultCardColor(activeInterp.GetCardColor())
+            : AccentBlue;
 
         GameObject card = new GameObject($"ClueCard_{clue.id}", typeof(RectTransform));
         card.transform.SetParent(contentRoot, false);
         Image cardBg = card.AddComponent<Image>();
-        cardBg.color = focused ? CardBgFocused : (mounted ? CardBgMounted : CardBgIdle);
+        if (skin != null && skin.popupEntryRowSprite != null)
+        {
+            cardBg.sprite = skin.popupEntryRowSprite;
+            cardBg.type = Image.Type.Sliced;
+        }
+        else
+        {
+            Outline border = card.AddComponent<Outline>();
+            border.effectColor = mounted ? new Color(0.231f, 0.510f, 0.965f, 0.55f) : WindowBorder;
+            border.effectDistance = new Vector2(1f, -1f);
+        }
+        cardBg.color = focused ? CardBgFocused : (mounted ? CardBgMounted : Color.white);
         cardBg.raycastTarget = false;
-
-        Outline border = card.AddComponent<Outline>();
-        border.effectColor = mounted ? new Color(0.231f, 0.510f, 0.965f, 0.55f) : WindowBorder;
-        border.effectDistance = new Vector2(1f, -1f);
 
         VerticalLayoutGroup vlg = card.AddComponent<VerticalLayoutGroup>();
         vlg.padding = new RectOffset(18, 18, 14, 14);
@@ -279,14 +301,14 @@ public class ContextCluePopup : MonoBehaviour
         if (!string.IsNullOrWhiteSpace(clue.sourceLabel))
             CreatePill(topRow.transform, "SourcePill", uiFont, clue.sourceLabel, MutedPillBg, TextSecondary);
 
-        string costText = clue.contextTurnCost > 0 ? $"-{clue.contextTurnCost} 轮上下文" : "0 轮消耗";
+        string costText = effectiveCost > 0 ? $"-{effectiveCost} 轮上下文" : "0 轮消耗";
         CreatePill(
             topRow.transform,
             "CostPill",
             uiFont,
             costText,
-            clue.contextTurnCost > 0 ? AccentAmberBg : AccentEmeraldBg,
-            clue.contextTurnCost > 0 ? AccentAmberFg : AccentEmeraldFg);
+            effectiveCost > 0 ? AccentAmberBg : AccentEmeraldBg,
+            effectiveCost > 0 ? AccentAmberFg : AccentEmeraldFg);
 
         if (!string.IsNullOrWhiteSpace(clue.targetCaseId))
         {
@@ -309,18 +331,11 @@ public class ContextCluePopup : MonoBehaviour
             topRow.transform,
             "Btn_ToggleMount",
             uiFont,
-            mounted ? "✓ 已挂载" : "+ 挂载",
-            mounted ? AccentBlue : Color.white,
+            mounted ? "已挂载" : "+ 挂载",
+            mounted ? AccentBlue : new Color(0.933f, 0.957f, 0.996f, 1f),
             mounted ? Color.white : AccentBlue,
-            92f,
-            30f);
-
-        if (!mounted)
-        {
-            Outline btnOutline = toggleBtn.gameObject.AddComponent<Outline>();
-            btnOutline.effectColor = new Color(0.180f, 0.467f, 0.918f, 0.45f);
-            btnOutline.effectDistance = new Vector2(1f, -1f);
-        }
+            88f,
+            28f);
 
         string capturedId = clue.id;
         toggleBtn.onClick.AddListener(() => HandleToggleMountClicked(capturedId));
@@ -331,6 +346,11 @@ public class ContextCluePopup : MonoBehaviour
             GameObject quoteBox = new GameObject("QuoteBox", typeof(RectTransform));
             quoteBox.transform.SetParent(card.transform, false);
             Image qBg = quoteBox.AddComponent<Image>();
+            if (skin != null && skin.effectStripSprite != null)
+            {
+                qBg.sprite = skin.effectStripSprite;
+                qBg.type = Image.Type.Sliced;
+            }
             qBg.color = QuoteBg;
             qBg.raycastTarget = false;
 
@@ -346,16 +366,54 @@ public class ContextCluePopup : MonoBehaviour
             GameObject bar = new GameObject("AccentStripe", typeof(RectTransform));
             bar.transform.SetParent(quoteBox.transform, false);
             Image barImg = bar.AddComponent<Image>();
-            barImg.color = mounted ? AccentBlue : new Color(0.851f, 0.467f, 0.024f, 0.80f);
+            if (skin != null && skin.cardStripeLeftSprite != null)
+            {
+                barImg.sprite = skin.cardStripeLeftSprite;
+                barImg.type = Image.Type.Sliced;
+            }
+            barImg.color = activeInterp != null ? interpAccent : (mounted ? AccentBlue : new Color(0.851f, 0.467f, 0.024f, 0.80f));
             barImg.raycastTarget = false;
             LayoutElement barLe = bar.AddComponent<LayoutElement>();
-            barLe.minWidth = 3f;
-            barLe.preferredWidth = 3f;
+            barLe.minWidth = 4f;
+            barLe.preferredWidth = 4f;
             barLe.flexibleHeight = 1f;
 
             Text qTxt = CreateText("QuoteText", quoteBox.transform, narrativeFont, 15, TextPrimary, $"“{clue.quote.Trim()}”");
             qTxt.lineSpacing = 1.32f;
             qTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+        }
+
+        // 第 2.5 行：多义解读视角切换条（同一段话可随时在上下文库切立场）
+        if (clue.HasInterpretations)
+        {
+            GameObject stanceRow = new GameObject("StanceSwitchRow", typeof(RectTransform));
+            stanceRow.transform.SetParent(card.transform, false);
+            HorizontalLayoutGroup stHlg = stanceRow.AddComponent<HorizontalLayoutGroup>();
+            stHlg.spacing = 6f;
+            stHlg.childAlignment = TextAnchor.MiddleLeft;
+            stHlg.childControlWidth = true;
+            stHlg.childControlHeight = true;
+            stHlg.childForceExpandWidth = false;
+            stHlg.childForceExpandHeight = false;
+
+            Text stLbl = CreateText("StanceLbl", stanceRow.transform, uiFont, 12, TextSecondary, "解读视角：");
+            stLbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            for (int k = 0; k < clue.interpretations.Length; k++)
+            {
+                ClueInterpretationEntry opt = clue.interpretations[k];
+                if (opt == null) continue;
+                bool isSel = activeInterp != null && string.Equals(opt.id, activeInterp.id, StringComparison.OrdinalIgnoreCase);
+                Color optCol = MessageCardStyleSetSO.GetDefaultCardColor(opt.GetCardColor());
+                string pillText = !string.IsNullOrWhiteSpace(opt.ruleBadgeName)
+                    ? $"{(isSel ? "● " : "○ ")}{opt.ruleBadgeName.Trim()}"
+                    : $"{(isSel ? "● " : "○ ")}{opt.DisplayStanceName}";
+
+                Button swBtn = CreateStanceSwitchPill(stanceRow.transform, uiFont, pillText, optCol, isSel);
+                string capClueId = clue.id;
+                string capInterpId = opt.id;
+                swBtn.onClick.AddListener(() => HandleInterpretationSwitchClicked(capClueId, capInterpId));
+            }
         }
 
         // 第 3 行：情报说明 + 战术效果标签
@@ -369,13 +427,80 @@ public class ContextCluePopup : MonoBehaviour
         footHlg.childForceExpandWidth = false;
         footHlg.childForceExpandHeight = false;
 
-        string summaryBody = !string.IsNullOrWhiteSpace(clue.summary) ? clue.summary.Trim() : "可用于协助洞察对方处境。";
+        string summaryBody = activeInterp != null
+            ? (!string.IsNullOrWhiteSpace(activeInterp.ruleDescription)
+                ? activeInterp.ruleDescription.Trim()
+                : (!string.IsNullOrWhiteSpace(activeInterp.summary) ? activeInterp.summary.Trim() : clue.summary))
+            : (!string.IsNullOrWhiteSpace(clue.summary) ? clue.summary.Trim() : "可用于协助洞察对方处境。");
         Text sumTxt = CreateText("Summary", footRow.transform, uiFont, 13, TextSecondary, summaryBody);
         sumTxt.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 
-        CreatePill(footRow.transform, "EffectPill", uiFont, clue.FormatEffectSummary(), AccentEmeraldBg, AccentEmeraldFg);
+        Color effectBg = activeInterp != null ? new Color(interpAccent.r, interpAccent.g, interpAccent.b, 0.13f) : AccentEmeraldBg;
+        Color effectFg = activeInterp != null ? interpAccent : AccentEmeraldFg;
+        CreatePill(footRow.transform, "EffectPill", uiFont, clue.FormatEffectSummary(selectedInterpId), effectBg, effectFg);
 
         spawnedCards.Add(card);
+    }
+
+    private void HandleInterpretationSwitchClicked(string clueId, string interpretationId)
+    {
+        ClearSelection();
+        focusedClueId = null;
+
+        if (!ContextClueManager.TrySetInterpretation(clueId, interpretationId, boundCase, out string failReason))
+        {
+            ShowFeedback(failReason, isWarning: true);
+            return;
+        }
+
+        if (boundIsInActiveBattle && ContextClueManager.IsMounted(clueId))
+        {
+            ShowFeedback("已切换语义解读视角 · 点击上方「应用并重开本局」立即按新规则开战", isWarning: false);
+        }
+        else if (feedbackText != null)
+        {
+            feedbackText.gameObject.SetActive(false);
+        }
+
+        RebuildList();
+    }
+
+    private Button CreateStanceSwitchPill(Transform parent, Font uiFont, string label, Color accent, bool selected)
+    {
+        GameObject go = new GameObject("StancePill", typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        Image img = go.AddComponent<Image>();
+        ApplyCapsule(img, selected ? accent : new Color(accent.r, accent.g, accent.b, 0.12f));
+        if (skin == null || (skin.capsuleWhiteSprite == null && skin.statusPillSprite == null))
+        {
+            Outline outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(accent.r, accent.g, accent.b, selected ? 0.85f : 0.35f);
+            outline.effectDistance = new Vector2(1f, -1f);
+        }
+
+        HorizontalLayoutGroup hlg = go.AddComponent<HorizontalLayoutGroup>();
+        hlg.padding = new RectOffset(9, 9, 4, 4);
+        hlg.childAlignment = TextAnchor.MiddleCenter;
+        hlg.childControlWidth = true;
+        hlg.childControlHeight = true;
+        hlg.childForceExpandWidth = false;
+        hlg.childForceExpandHeight = false;
+
+        Text txt = CreateText("Label", go.transform, uiFont, 12, selected ? Color.white : accent, label);
+        txt.alignment = TextAnchor.MiddleCenter;
+        txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+        Button btn = go.AddComponent<Button>();
+        btn.targetGraphic = img;
+        DisableNav(btn);
+        ColorBlock cb = btn.colors;
+        cb.normalColor = Color.white;
+        cb.highlightedColor = new Color(0.92f, 0.95f, 1f, 1f);
+        cb.pressedColor = new Color(0.84f, 0.89f, 0.97f, 1f);
+        cb.selectedColor = Color.white;
+        cb.fadeDuration = 0.06f;
+        btn.colors = cb;
+        return btn;
     }
 
     private void HandleToggleMountClicked(string clueId)
@@ -444,27 +569,34 @@ public class ContextCluePopup : MonoBehaviour
         DisableNav(bgBtn);
         bgBtn.onClick.AddListener(Hide);
 
-        // 主窗口卡片 (780 × 620)
+        // 主窗口卡片 (800 × 640，9-Slice UI_Popup_Card 圆角白卡 + 柔和投影)
         GameObject cardGo = new GameObject("WindowCard", typeof(RectTransform));
         cardGo.transform.SetParent(modalRoot.transform, false);
         cardRect = cardGo.GetComponent<RectTransform>();
         cardRect.anchorMin = new Vector2(0.5f, 0.5f);
         cardRect.anchorMax = new Vector2(0.5f, 0.5f);
         cardRect.pivot = new Vector2(0.5f, 0.5f);
-        cardRect.sizeDelta = new Vector2(780f, 620f);
+        cardRect.sizeDelta = new Vector2(800f, 640f);
         cardRect.anchoredPosition = Vector2.zero;
 
         Image cardBg = cardGo.AddComponent<Image>();
-        cardBg.color = WindowBg;
-        Outline cardOutline = cardGo.AddComponent<Outline>();
-        cardOutline.effectColor = WindowBorder;
-        cardOutline.effectDistance = new Vector2(1f, -1f);
-        Shadow cardShadow = cardGo.AddComponent<Shadow>();
-        cardShadow.effectColor = new Color(0.059f, 0.090f, 0.165f, 0.22f);
-        cardShadow.effectDistance = new Vector2(0f, -8f);
+        if (skin != null && skin.popupCardSprite != null)
+        {
+            cardBg.sprite = skin.popupCardSprite;
+            cardBg.type = Image.Type.Sliced;
+            cardBg.color = Color.white;
+        }
+        else
+        {
+            cardBg.color = WindowBg;
+            Outline cardOutline = cardGo.AddComponent<Outline>();
+            cardOutline.effectColor = WindowBorder;
+            cardOutline.effectDistance = new Vector2(1f, -1f);
+        }
         cardCg = cardGo.AddComponent<CanvasGroup>();
 
         VerticalLayoutGroup winVlg = cardGo.AddComponent<VerticalLayoutGroup>();
+        winVlg.padding = new RectOffset(18, 18, 16, 18);
         winVlg.childControlWidth = true;
         winVlg.childControlHeight = true;
         winVlg.childForceExpandWidth = true;
@@ -474,6 +606,11 @@ public class ContextCluePopup : MonoBehaviour
         GameObject header = new GameObject("Header", typeof(RectTransform));
         header.transform.SetParent(cardGo.transform, false);
         Image headerImg = header.AddComponent<Image>();
+        if (skin != null && skin.effectStripSprite != null)
+        {
+            headerImg.sprite = skin.effectStripSprite;
+            headerImg.type = Image.Type.Sliced;
+        }
         headerImg.color = HeaderBg;
         headerImg.raycastTarget = false;
 
@@ -500,7 +637,7 @@ public class ContextCluePopup : MonoBehaviour
         CreateText("Subtitle", titleCol.transform, uiFont, 12, TextSecondary,
             "挂载外部情报会占用对话上下文窗口（缩短可用轮数），换取开局破防与精准洞察 · 按 Esc 或 C 关闭");
 
-        Button closeBtn = CreateActionButton(header.transform, "Btn_Close", uiFont, "✕", Color.white, TextSecondary, 34f, 34f);
+        Button closeBtn = CreateCloseButton(header.transform, uiFont);
         closeBtn.onClick.AddListener(Hide);
 
         // 2. 预算摘要条
@@ -632,12 +769,12 @@ public class ContextCluePopup : MonoBehaviour
         return t;
     }
 
-    private static void CreatePill(Transform parent, string name, Font font, string text, Color bgColor, Color fgColor)
+    private void CreatePill(Transform parent, string name, Font font, string text, Color bgColor, Color fgColor)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(parent, false);
         Image img = go.AddComponent<Image>();
-        img.color = bgColor;
+        ApplyCapsule(img, bgColor);
         img.raycastTarget = false;
 
         HorizontalLayoutGroup hlg = go.AddComponent<HorizontalLayoutGroup>();
@@ -653,7 +790,7 @@ public class ContextCluePopup : MonoBehaviour
         lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
     }
 
-    private static Button CreateActionButton(
+    private Button CreateActionButton(
         Transform parent,
         string name,
         Font font,
@@ -672,7 +809,7 @@ public class ContextCluePopup : MonoBehaviour
         le.preferredHeight = height;
 
         Image img = go.AddComponent<Image>();
-        img.color = bgColor;
+        ApplyCapsule(img, bgColor);
 
         Button btn = go.AddComponent<Button>();
         btn.targetGraphic = img;
@@ -689,6 +826,63 @@ public class ContextCluePopup : MonoBehaviour
         txt.alignment = TextAnchor.MiddleCenter;
         StretchFull(txt.rectTransform);
         return btn;
+    }
+
+    private Button CreateCloseButton(Transform parent, Font font)
+    {
+        GameObject go = new GameObject("Btn_Close", typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        LayoutElement le = go.AddComponent<LayoutElement>();
+        le.minWidth = 32f;
+        le.preferredWidth = 32f;
+        le.minHeight = 32f;
+        le.preferredHeight = 32f;
+
+        Image img = go.AddComponent<Image>();
+        if (skin != null && skin.draftMiniBtnSprite != null)
+        {
+            img.sprite = skin.draftMiniBtnSprite;
+            img.type = Image.Type.Sliced;
+        }
+        img.color = Color.white;
+
+        Button btn = go.AddComponent<Button>();
+        btn.targetGraphic = img;
+        DisableNav(btn);
+
+        if (skin != null && skin.closeSmallIcon != null)
+        {
+            GameObject icGo = new GameObject("Icon", typeof(RectTransform));
+            icGo.transform.SetParent(go.transform, false);
+            RectTransform icRt = icGo.GetComponent<RectTransform>();
+            icRt.anchorMin = new Vector2(0.5f, 0.5f);
+            icRt.anchorMax = new Vector2(0.5f, 0.5f);
+            icRt.sizeDelta = new Vector2(14f, 14f);
+            Image icImg = icGo.AddComponent<Image>();
+            icImg.sprite = skin.closeSmallIcon;
+            icImg.preserveAspect = true;
+            icImg.color = TextSecondary;
+            icImg.raycastTarget = false;
+        }
+        else
+        {
+            Text txt = CreateText("Label", go.transform, font, 13, TextSecondary, "✕");
+            txt.alignment = TextAnchor.MiddleCenter;
+            StretchFull(txt.rectTransform);
+        }
+        return btn;
+    }
+
+    private void ApplyCapsule(Image img, Color color)
+    {
+        if (img == null) return;
+        Sprite s = skin != null ? (skin.capsuleWhiteSprite != null ? skin.capsuleWhiteSprite : skin.statusPillSprite) : null;
+        if (s != null)
+        {
+            img.sprite = s;
+            img.type = Image.Type.Sliced;
+        }
+        img.color = color;
     }
 
     private static void DisableNav(Button btn)

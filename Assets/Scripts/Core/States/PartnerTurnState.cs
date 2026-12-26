@@ -48,6 +48,11 @@ public sealed class PartnerTurnState : ISessionState
         return new SendMessageResult { Success = false, FailureReason = "当前为对方回应阶段，暂不可发消息" };
     }
 
+    public DraftQueueCommitResult HandleCommitDraftQueue(SessionStateMachine machine, IReadOnlyList<int> handIndices, bool autoEndTurn)
+    {
+        return new DraftQueueCommitResult { Success = false, FailureReason = "当前为对方回应阶段，暂不可发消息" };
+    }
+
     public PartnerTurnResult HandleEndTurn(SessionStateMachine machine)
     {
         return null;

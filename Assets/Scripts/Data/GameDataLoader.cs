@@ -45,6 +45,7 @@ public static class GameDataLoader
         public int amount;
         public string targetMessageId;
         public string targetCategory;
+        public string targetColor;
         public int secondaryAmount;
         public int fallbackAmount;
     }
@@ -55,6 +56,8 @@ public static class GameDataLoader
         public string id;
         public string baseMessageId;
         public string displayName;
+        public string color;
+        public string sequenceRole;
         public string category;
         public int tokenCost = -1;
         public string effectSummary;
@@ -64,6 +67,8 @@ public static class GameDataLoader
         public EffectDto[] sweetSpotEffects;
         public EffectDto[] normalEffects;
         public EffectDto[] backlashEffects;
+        public EffectDto[] mergeBonusEffects;
+        public EffectDto[] sequenceBonusEffects;
         public bool requiresZeroBarrier;
         public bool exhaustOnSend;
         public bool autoRetrieveWhenReady;
@@ -107,6 +112,16 @@ public static class GameDataLoader
     }
 
     [Serializable]
+    private class PartnerTraitDto
+    {
+        public string type;
+        public string displayName;
+        public string description;
+        public int value = 2;
+        public int threshold = 3;
+    }
+
+    [Serializable]
     private class CaseDto
     {
         public string caseId;
@@ -127,6 +142,7 @@ public static class GameDataLoader
         public DeckEntryDto[] starterMessages;
         public string[] extraMessageIds;
         public string[] intentLoopIds;
+        public PartnerTraitDto[] battleTraits;
     }
 
     [Serializable]
@@ -365,6 +381,8 @@ public static class GameDataLoader
         if (baseSo != null)
         {
             so.displayName = baseSo.displayName;
+            so.color = baseSo.color;
+            so.sequenceRole = baseSo.sequenceRole;
             so.category = baseSo.category;
             so.tokenCost = baseSo.tokenCost;
             so.effectSummary = baseSo.effectSummary;
@@ -374,6 +392,8 @@ public static class GameDataLoader
             so.sweetSpotEffects = new List<SessionEffect>(baseSo.sweetSpotEffects);
             so.normalEffects = new List<SessionEffect>(baseSo.normalEffects);
             so.backlashEffects = new List<SessionEffect>(baseSo.backlashEffects);
+            so.mergeBonusEffects = new List<SessionEffect>(baseSo.mergeBonusEffects);
+            so.sequenceBonusEffects = new List<SessionEffect>(baseSo.sequenceBonusEffects);
             so.requiresZeroBarrier = baseSo.requiresZeroBarrier;
             so.exhaustOnSend = baseSo.exhaustOnSend;
             so.autoRetrieveWhenReady = baseSo.autoRetrieveWhenReady;
@@ -385,6 +405,8 @@ public static class GameDataLoader
         }
         else
         {
+            so.color = CardColor.Warm;
+            so.sequenceRole = CardSequenceRole.None;
             so.tokenCost = 1;
             so.playableZone = DistanceRule.Any();
             so.sweetSpotZone = DistanceRule.None();
@@ -392,7 +414,24 @@ public static class GameDataLoader
         }
 
         if (!string.IsNullOrEmpty(dto.displayName)) so.displayName = dto.displayName;
-        if (!string.IsNullOrEmpty(dto.category)) so.category = ParseEnum(dto.category, so.category);
+
+        // 优先使用新颜色体系 color；未填时自动从旧 category 兼容映射，保障 stage_02 零报错
+        if (!string.IsNullOrEmpty(dto.color))
+        {
+            so.color = ParseEnum(dto.color, so.color);
+            so.category = !string.IsNullOrEmpty(dto.category)
+                ? ParseEnum(dto.category, CardColorHelper.ToLegacyCategory(so.color))
+                : CardColorHelper.ToLegacyCategory(so.color);
+        }
+        else if (!string.IsNullOrEmpty(dto.category))
+        {
+            so.category = ParseEnum(dto.category, so.category);
+            so.color = CardColorHelper.FromLegacyCategory(so.category);
+        }
+
+        if (!string.IsNullOrEmpty(dto.sequenceRole))
+            so.sequenceRole = ParseEnum(dto.sequenceRole, so.sequenceRole);
+
         if (dto.tokenCost >= 0) so.tokenCost = dto.tokenCost;
         if (!string.IsNullOrEmpty(dto.effectSummary)) so.effectSummary = dto.effectSummary;
 
@@ -409,6 +448,10 @@ public static class GameDataLoader
             so.normalEffects = ParseEffects(dto.normalEffects);
         if (dto.backlashEffects != null && dto.backlashEffects.Length > 0)
             so.backlashEffects = ParseEffects(dto.backlashEffects);
+        if (dto.mergeBonusEffects != null && dto.mergeBonusEffects.Length > 0)
+            so.mergeBonusEffects = ParseEffects(dto.mergeBonusEffects);
+        if (dto.sequenceBonusEffects != null && dto.sequenceBonusEffects.Length > 0)
+            so.sequenceBonusEffects = ParseEffects(dto.sequenceBonusEffects);
 
         if (baseSo == null || dto.requiresZeroBarrier) so.requiresZeroBarrier = dto.requiresZeroBarrier;
         if (baseSo == null || dto.exhaustOnSend) so.exhaustOnSend = dto.exhaustOnSend;
@@ -497,6 +540,24 @@ public static class GameDataLoader
                     so.intentLoop.Add(intent);
                 else if (!string.IsNullOrWhiteSpace(id))
                     Debug.LogWarning($"[GameDataLoader] Case '{dto.caseId}' 引用了未找到的 intentId: '{id}'");
+            }
+        }
+
+        so.battleTraits = new List<PartnerBattleTrait>();
+        if (dto.battleTraits != null)
+        {
+            for (int i = 0; i < dto.battleTraits.Length; i++)
+            {
+                PartnerTraitDto td = dto.battleTraits[i];
+                if (td == null || string.IsNullOrWhiteSpace(td.type)) continue;
+                so.battleTraits.Add(new PartnerBattleTrait
+                {
+                    type = ParseEnum(td.type, PartnerTraitType.None),
+                    displayName = td.displayName ?? string.Empty,
+                    description = td.description ?? string.Empty,
+                    value = td.value,
+                    threshold = td.threshold > 0 ? td.threshold : 3
+                });
             }
         }
 
@@ -675,12 +736,21 @@ public static class GameDataLoader
         {
             EffectDto d = dtos[i];
             if (d == null || string.IsNullOrEmpty(d.type)) continue;
+
+            MessageCategory legacyCat = ParseEnum(d.targetCategory, MessageCategory.Noise);
+            bool hasExplicitColor = !string.IsNullOrWhiteSpace(d.targetColor);
+            CardColor resolvedColor = hasExplicitColor
+                ? ParseEnum(d.targetColor, CardColor.Gray)
+                : CardColorHelper.FromLegacyCategory(legacyCat);
+
             list.Add(new SessionEffect
             {
                 type = ParseEnum(d.type, SessionEffectType.ModifyBarrier),
                 amount = d.amount,
                 targetMessageId = d.targetMessageId ?? string.Empty,
-                targetCategory = ParseEnum(d.targetCategory, MessageCategory.Noise),
+                targetCategory = hasExplicitColor ? CardColorHelper.ToLegacyCategory(resolvedColor) : legacyCat,
+                targetColor = resolvedColor,
+                hasExplicitTargetColor = hasExplicitColor,
                 secondaryAmount = d.secondaryAmount,
                 fallbackAmount = d.fallbackAmount
             });

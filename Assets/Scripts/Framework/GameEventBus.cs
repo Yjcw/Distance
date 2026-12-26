@@ -146,6 +146,32 @@ public readonly struct ContextClueDrawerRequestedEvent
     }
 }
 
+public readonly struct ContextClueInterpretationRequestedEvent
+{
+    public readonly ContextClueEntry Entry;
+    public readonly string SourceLabel;
+    public readonly string SourceLinkId;
+
+    public ContextClueInterpretationRequestedEvent(ContextClueEntry entry, string sourceLabel, string sourceLinkId)
+    {
+        Entry = entry;
+        SourceLabel = sourceLabel;
+        SourceLinkId = sourceLinkId;
+    }
+}
+
+public readonly struct ContextClueInterpretationChangedEvent
+{
+    public readonly string ClueId;
+    public readonly string InterpretationId;
+
+    public ContextClueInterpretationChangedEvent(string clueId, string interpretationId)
+    {
+        ClueId = clueId;
+        InterpretationId = interpretationId;
+    }
+}
+
 #endregion
 
 /// <summary>

@@ -6,11 +6,12 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
-/// 聊天气泡样式待发消息卡预制体视图（四层信息层级版）：
-/// 1. 顶栏：固定色分类图标胶囊 + 短卡名/消耗标 + 六边形晶体费用标；
-/// 2. 中上决策区：图形化效果芯片条（带 ← / → 方向箭头与核心数值高亮，0.3 秒扫读）；
-/// 3. 中下叙事区：思源宋体柔和台词（限 2 行，保留温度不抢机械数据焦点）；
-/// 4. 底栏：带顶部 ▼ 当前格指针的动态 0..maxDistance 射程芯片 + 仅异常/强化时出现的状态胶囊。
+/// 聊天气泡样式待发消息卡视图（v4 · 像素级零模糊 + Gameplay 大字聚焦 + 数值临时异色高亮 + 可融合联动提示）：
+/// 1. 严禁非整数 localScale 缩放（hover/queued 始终 localScale = 1，仅整数像素上浮），彻底消灭悬停字体发糊；
+/// 2. 颜色身份永久锚定：5 色顶部色带 + 细描边基底不被任何状态篡改；
+/// 3. 突出效果与颜色（L2a 15px Bold 大字效果芯片、L2b 13px Bold 加成行、L3 11px 轻量化宋体台词）；
+/// 4. 数值临时变动异色高亮（增益亮翡翠绿白字 + ↑，恶化警示红白字 + ▲）；
+/// 5. 与草稿栏末位可自动融合时，左上角弹出高对比「🔗 可融合」胶囊 + 外框呼吸流光。
 /// </summary>
 public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
@@ -42,21 +43,37 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     [Header("样式配置资产")]
     [SerializeField] private MessageCardStyleSetSO styleSet;
 
-    [Header("交互与动效层")]
+    [Header("交互与动效层（锁死 localScale=1 防字糊，纯整数像素抬升）")]
     [SerializeField] private Button button;
     [SerializeField] private RectTransform visualRoot;
     [SerializeField] private CanvasGroup canvasGroup;
-    [SerializeField] private float hoverLiftY = 12f;
-    [SerializeField] private float hoverScale = 1.03f;
+    [SerializeField] private float hoverLiftY = 10f;
 
-    [Header("气泡底框与悬停光环")]
+    [Header("气泡底框与正交状态叠加层")]
     [SerializeField] private Image frameImage;
     [SerializeField] private Image hoverRingImage;
+    [SerializeField] private Image lockedVeilImage;
     [SerializeField] private Image dividerImage;
+
+    [Header("独立浮动左上角队列序号圆标（①~④）")]
+    [SerializeField] private GameObject queueOrderBadgeRoot;
+    [SerializeField] private Image queueOrderBadgeRingImage;
+    [SerializeField] private Image queueOrderBadgeFillImage;
+    [SerializeField] private Text queueOrderBadgeText;
+
+    [Header("独立浮动左上角「可融合」联动提示胶囊（未入队且可与草稿末位融合时显示）")]
+    [SerializeField] private GameObject mergeReadyBadgeRoot;
+    [SerializeField] private Image mergeReadyBadgeBgImage;
+    [SerializeField] private Image mergeReadyBadgeIconImage;
+    [SerializeField] private Text mergeReadyBadgeText;
 
     [Header("第 1 层：顶部元信息槽位")]
     [SerializeField] private Image categoryAccentImage;
     [SerializeField] private Text categoryLabelText;
+    [SerializeField] private GameObject roleBadgeRoot;
+    [SerializeField] private Image roleBadgeBgImage;
+    [SerializeField] private Image roleBadgeIconImage;
+    [SerializeField] private Text roleBadgeText;
     [SerializeField] private Text cardNameText;
     [SerializeField] private GameObject exhaustBadgeRoot;
     [SerializeField] private Image exhaustBadgeImage;
@@ -66,18 +83,26 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     [SerializeField] private Image tokenHexIcon;
     [SerializeField] private Text tokenCostText;
 
-    [Header("第 2 层：中上图形化效果条")]
+    [Header("第 2 层：中上图形化效果条（L2a 15px 大字主效果 + L2b 13px 加成行）")]
     [SerializeField] private Image effectStripBgImage;
     [SerializeField] private EffectChipSlot[] effectChipSlots;
     [SerializeField] private Text summaryText;
+    [SerializeField] private GameObject bonusRowRoot;
+    [SerializeField] private Image bonusDividerImage;
+    [SerializeField] private Image bonusIconImage;
+    [SerializeField] private Text bonusText;
 
-    [Header("第 3 层：中下叙事台词")]
+    [Header("第 3 层：中下轻量化叙事台词（11px 思源宋体）")]
     [SerializeField] private Text titleText;
 
-    [Header("第 4 层：底部动态射程芯片与状态胶囊")]
+    [Header("第 4 层：底部降噪射程条与正交状态角标")]
+    [SerializeField] private GameObject anyRangePillRoot;
+    [SerializeField] private Image anyRangePillImage;
+    [SerializeField] private Text anyRangePillText;
     [SerializeField] private RangeChipSlot[] rangeChipSlots;
     [SerializeField] private GameObject fitBadgeRoot;
     [SerializeField] private Image fitBadgeImage;
+    [SerializeField] private Image fitBadgeIconImage;
     [SerializeField] private Text fitBadgeText;
 
     [Header("编辑器实时预览（仅 Edit Mode / 调试使用）")]
@@ -89,24 +114,38 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     [SerializeField, Min(0)] private int previewCurrentBarrier = 10;
     [SerializeField, Min(0)] private int previewCurrentTokens = 3;
 
-    private static readonly Color ChipBlueBg = new Color(0.898f, 0.937f, 0.988f, 1f);
-    private static readonly Color ChipBlueFg = new Color(0.169f, 0.424f, 0.902f, 1f);
-    private static readonly Color ChipTealBg = new Color(0.894f, 0.957f, 0.953f, 1f);
-    private static readonly Color ChipTealFg = new Color(0.133f, 0.486f, 0.467f, 1f);
-    private static readonly Color ChipGreenBg = new Color(0.847f, 0.961f, 0.914f, 1f);
-    private static readonly Color ChipGreenFg = new Color(0.078f, 0.533f, 0.369f, 1f);
-    private static readonly Color ChipRedBg = new Color(0.992f, 0.910f, 0.914f, 1f);
-    private static readonly Color ChipRedFg = new Color(0.761f, 0.204f, 0.227f, 1f);
-    private static readonly Color ChipPurpleBg = new Color(0.941f, 0.918f, 0.988f, 1f);
-    private static readonly Color ChipPurpleFg = new Color(0.427f, 0.290f, 0.753f, 1f);
-    private static readonly Color ChipRoseBg = new Color(0.992f, 0.918f, 0.945f, 1f);
-    private static readonly Color ChipRoseFg = new Color(0.839f, 0.200f, 0.424f, 1f);
-    private static readonly Color ChipNeutralBg = new Color(0.925f, 0.945f, 0.973f, 1f);
-    private static readonly Color ChipNeutralFg = new Color(0.137f, 0.169f, 0.227f, 1f);
-    private static readonly Color ChipMutedBg = new Color(0.929f, 0.941f, 0.961f, 1f);
-    private static readonly Color ChipMutedFg = new Color(0.369f, 0.412f, 0.486f, 1f);
-    private static readonly Color CardNameColor = new Color(0.392f, 0.443f, 0.525f, 1f);
-    private static readonly Color CardNameLockedColor = new Color(0.569f, 0.608f, 0.667f, 1f);
+    // 常规语义芯片色板
+    private static readonly Color ChipBlueBg = new Color(0.859f, 0.918f, 0.996f, 1f);
+    private static readonly Color ChipBlueFg = new Color(0.114f, 0.306f, 0.847f, 1f);
+    private static readonly Color ChipTealBg = new Color(0.800f, 0.984f, 0.945f, 1f);
+    private static readonly Color ChipTealFg = new Color(0.059f, 0.463f, 0.431f, 1f);
+    private static readonly Color ChipGreenBg = new Color(0.863f, 0.988f, 0.906f, 1f);
+    private static readonly Color ChipGreenFg = new Color(0.016f, 0.471f, 0.341f, 1f);
+    private static readonly Color ChipAmberBg = new Color(0.996f, 0.953f, 0.780f, 1f);
+    private static readonly Color ChipAmberFg = new Color(0.706f, 0.325f, 0.035f, 1f);
+    private static readonly Color ChipRedBg = new Color(0.996f, 0.886f, 0.886f, 1f);
+    private static readonly Color ChipRedFg = new Color(0.725f, 0.110f, 0.110f, 1f);
+    private static readonly Color ChipPurpleBg = new Color(0.878f, 0.906f, 1.000f, 1f);
+    private static readonly Color ChipPurpleFg = new Color(0.263f, 0.220f, 0.792f, 1f);
+    private static readonly Color ChipRoseBg = new Color(1.000f, 0.894f, 0.902f, 1f);
+    private static readonly Color ChipRoseFg = new Color(0.745f, 0.071f, 0.235f, 1f);
+    private static readonly Color ChipNeutralBg = new Color(0.886f, 0.910f, 0.941f, 1f);
+    private static readonly Color ChipNeutralFg = new Color(0.118f, 0.161f, 0.231f, 1f);
+    private static readonly Color ChipMutedBg = new Color(0.933f, 0.949f, 0.969f, 1f);
+    private static readonly Color ChipMutedFg = new Color(0.392f, 0.455f, 0.545f, 1f);
+
+    // 数值「临时变化」异色高亮色板（一眼区分动态增益 / 动态减益）
+    private static readonly Color TempBuffBg = new Color(0.020f, 0.588f, 0.412f, 1f);     // 亮翡翠绿 #059669 实底白字
+    private static readonly Color TempBuffPurpleBg = new Color(0.427f, 0.157f, 0.851f, 1f); // 亮紫罗兰 #6D28D9 实底白字（额外融合破防）
+    private static readonly Color TempNerfBg = new Color(0.863f, 0.149f, 0.149f, 1f);     // 警示红 #DC2626 实底白字
+
+    private static readonly Color TextPrimary = new Color(0.118f, 0.161f, 0.231f, 1f);
+    private static readonly Color TextCardName = new Color(0.200f, 0.255f, 0.333f, 1f);
+    private static readonly Color TextNarrative = new Color(0.392f, 0.455f, 0.545f, 1f);
+    private static readonly Color TextMuted = new Color(0.478f, 0.529f, 0.604f, 1f);
+    private static readonly Color DangerRed = new Color(0.863f, 0.149f, 0.149f, 1f);
+    private static readonly Color FreeEmerald = new Color(0.020f, 0.588f, 0.412f, 1f);
+    private static readonly Color LockBadgeBg = new Color(0.200f, 0.255f, 0.333f, 0.92f);
 
     private readonly List<EffectChipData> scratchChips = new List<EffectChipData>(4);
 
@@ -114,6 +153,8 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     private bool isInteractable;
     private bool isHovering;
     private bool isSelected;
+    private int boundQueueOrder;
+    private MessageCardDynamicContext boundDynamic;
     private MessageInstance boundInstance;
     private DistanceFitState boundFitState = DistanceFitState.Normal;
     private bool boundCanAfford = true;
@@ -121,11 +162,13 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     private int boundMaxDistance = 4;
     private int boundCurrentBarrier = 10;
     private MessageCardVisualState baseVisualState = MessageCardVisualState.Normal;
+    private bool pulseMergeRing;
+    private Color pulseRingColor = Color.white;
 
     public event Action<int> Clicked;
     public event Action<int, bool> HoverChanged;
 
-    public bool IsSelected => isSelected;
+    public bool IsSelected => isSelected || boundQueueOrder > 0;
 
     public MessageCardVisualState CurrentVisualState =>
         (isSelected || isHovering) && isInteractable && baseVisualState == MessageCardVisualState.Normal
@@ -142,6 +185,9 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     {
         isHovering = false;
         isSelected = false;
+        boundQueueOrder = 0;
+        boundDynamic = default;
+        pulseMergeRing = false;
         ResetVisualTransform();
     }
 
@@ -149,6 +195,18 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     {
         if (button != null)
             button.onClick.RemoveListener(HandleClick);
+    }
+
+    private void Update()
+    {
+        if (!Application.isPlaying) return;
+
+        // 可融合联动呼吸流光（纯透明度脉动，不改 localScale，绝不糊字）
+        if (pulseMergeRing && hoverRingImage != null && hoverRingImage.gameObject.activeSelf)
+        {
+            float a = 0.40f + 0.52f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5.2f));
+            hoverRingImage.color = new Color(pulseRingColor.r, pulseRingColor.g, pulseRingColor.b, a);
+        }
     }
 
 #if UNITY_EDITOR
@@ -188,7 +246,6 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         }
     }
 
-    /// <summary>完整绑定：依据具体消息内容、当前心理距离、轨道长度与心防状态自动刷新全部卡面元素</summary>
     public void Bind(
         int handIndex,
         MessageInstance instance,
@@ -196,7 +253,10 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         bool canAfford,
         int currentDistance,
         int maxDistance,
-        int currentBarrier)
+        int currentBarrier,
+        int queueOrderOneBased = 0,
+        bool allowQueueEvenIfTightTokens = true,
+        MessageCardDynamicContext dynamicContext = default)
     {
         boundHandIndex = handIndex;
         boundInstance = instance;
@@ -205,20 +265,40 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         boundCurrentDistance = currentDistance;
         boundMaxDistance = Mathf.Clamp(maxDistance, 1, 6);
         boundCurrentBarrier = currentBarrier;
+        boundQueueOrder = Mathf.Max(0, queueOrderOneBased);
+        boundDynamic = dynamicContext;
         isHovering = false;
-        isSelected = false;
+        isSelected = boundQueueOrder > 0;
 
         ResetVisualTransform();
         if (instance == null || instance.Data == null) return;
 
-        isInteractable = fitState != DistanceFitState.Locked && canAfford;
+        isInteractable = boundQueueOrder > 0 || (fitState != DistanceFitState.Locked && (canAfford || allowQueueEvenIfTightTokens));
         if (button != null) button.interactable = isInteractable;
 
-        baseVisualState = ResolveVisualState(instance.Data, fitState, canAfford);
-        RenderCardContent(instance, fitState, baseVisualState, currentDistance, boundMaxDistance, currentBarrier, showHoverOverlay: false);
+        baseVisualState = ResolveVisualState(instance.Data, fitState, canAfford || boundQueueOrder > 0);
+        RenderCardContent(instance, fitState, baseVisualState, currentDistance, boundMaxDistance, currentBarrier, showHoverOverlay: isSelected);
+        if (isSelected && visualRoot != null)
+        {
+            visualRoot.localScale = Vector3.one;
+            visualRoot.anchoredPosition = new Vector2(0f, 7f);
+        }
     }
 
-    /// <summary>切换当前卡片的选中待发状态（选中后保持抬起与蓝光高亮，等待点击发送按钮）</summary>
+    public void SetQueueOrder(int orderOneBased)
+    {
+        int next = Mathf.Max(0, orderOneBased);
+        if (boundQueueOrder == next && isSelected == (next > 0)) return;
+        boundQueueOrder = next;
+        isSelected = next > 0;
+        if (boundQueueOrder > 0)
+        {
+            isInteractable = true;
+            if (button != null) button.interactable = true;
+        }
+        RefreshInteractiveVisuals();
+    }
+
     public void SetSelected(bool selected)
     {
         bool next = selected && isInteractable;
@@ -227,7 +307,6 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         RefreshInteractiveVisuals();
     }
 
-    /// <summary>供预览/展示板直接强制渲染 8 种变种之一</summary>
     public void ApplyExplicitVisualState(
         MessageInstance instance,
         MessageCardVisualState visualState,
@@ -240,7 +319,9 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         boundMaxDistance = Mathf.Clamp(maxDistance, 1, 6);
         boundCurrentBarrier = currentBarrier;
         baseVisualState = visualState;
-        isInteractable = visualState != MessageCardVisualState.Locked && visualState != MessageCardVisualState.InsufficientTokens;
+        boundCanAfford = visualState != MessageCardVisualState.InsufficientTokens;
+        boundDynamic = default;
+        isInteractable = visualState != MessageCardVisualState.Locked;
         isHovering = visualState == MessageCardVisualState.Hover;
 
         DistanceFitState effectiveFit;
@@ -257,8 +338,8 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
         if (visualRoot != null)
         {
-            visualRoot.anchoredPosition = visualState == MessageCardVisualState.Hover ? new Vector2(0f, hoverLiftY * 0.65f) : Vector2.zero;
-            visualRoot.localScale = visualState == MessageCardVisualState.Hover ? Vector3.one * hoverScale : Vector3.one;
+            visualRoot.localScale = Vector3.one;
+            visualRoot.anchoredPosition = visualState == MessageCardVisualState.Hover ? new Vector2(0f, Mathf.Round(hoverLiftY)) : Vector2.zero;
         }
     }
 
@@ -266,11 +347,11 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     {
         if (data == null) return MessageCardVisualState.Locked;
         if (fitState == DistanceFitState.Locked) return MessageCardVisualState.Locked;
-        if (!canAfford) return MessageCardVisualState.InsufficientTokens;
-        if (data.category == MessageCategory.CoreDraft) return MessageCardVisualState.CoreDraftReady;
-        if (data.category == MessageCategory.Noise) return MessageCardVisualState.Noise;
+        if (data.color == CardColor.Rose) return MessageCardVisualState.CoreDraftReady;
+        if (data.color == CardColor.Gray) return MessageCardVisualState.Noise;
         if (fitState == DistanceFitState.SweetSpot) return MessageCardVisualState.SweetSpot;
         if (fitState == DistanceFitState.Backlash) return MessageCardVisualState.Backlash;
+        if (!canAfford) return MessageCardVisualState.InsufficientTokens;
         return MessageCardVisualState.Normal;
     }
 
@@ -288,48 +369,155 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         Font uiFont = UIFontHelper.ResolveDefaultFont();
         Font narrativeFont = UIFontHelper.ResolveNarrativeFont();
 
-        MessageCardVariantStyle style = styleSet != null
-            ? styleSet.GetStyle(visualState)
-            : BuildFallbackStyle(visualState);
+        Color catColor = styleSet != null
+            ? styleSet.GetCardColor(data.color)
+            : MessageCardStyleSetSO.GetDefaultCardColor(data.color);
+        Color catLightBg = MessageCardStyleSetSO.GetCardLightBg(data.color);
 
-        // 1. Bubble frame & hover ring & alpha
+        bool isLocked = visualState == MessageCardVisualState.Locked;
+        bool isTightTokens = (!boundCanAfford && boundQueueOrder == 0) || visualState == MessageCardVisualState.InsufficientTokens;
+        bool isSweet = fitState == DistanceFitState.SweetSpot || visualState == MessageCardVisualState.SweetSpot;
+        bool isBacklash = fitState == DistanceFitState.Backlash || visualState == MessageCardVisualState.Backlash;
+        bool isQueued = boundQueueOrder > 0;
+        bool canMergeNow = !isLocked && !isQueued && boundDynamic.CanMergeWithDraftTail;
+
+        // 1. 颜色身份永久锚定（不因状态篡改底色）
         if (canvasGroup != null)
-            canvasGroup.alpha = style.cardAlpha;
+            canvasGroup.alpha = 1f;
 
         if (frameImage != null)
         {
-            if (style.bubbleSprite != null)
+            Sprite colorBubble = styleSet != null ? styleSet.GetColorBubbleSprite(data.color) : null;
+            if (colorBubble != null)
             {
-                frameImage.sprite = style.bubbleSprite;
+                frameImage.sprite = colorBubble;
                 frameImage.type = Image.Type.Sliced;
             }
-            frameImage.color = style.bubbleTint;
+            frameImage.color = Color.white;
         }
 
+        // 2. 正交外框叠加层：Queued 双层框 > Hover 同色外光晕 > CanMerge 呼吸流光框
+        pulseMergeRing = false;
         if (hoverRingImage != null)
         {
-            bool showRing = (isSelected || (showHoverOverlay && visualState != MessageCardVisualState.Hover))
-                && styleSet != null
-                && styleSet.hoverRingSprite != null;
+            Sprite ringSprite = null;
+            Color ringTint = catColor;
+            if (isQueued)
+            {
+                ringSprite = styleSet != null
+                    ? (styleSet.queuedRingWhiteSprite != null ? styleSet.queuedRingWhiteSprite : styleSet.hoverRingWhiteSprite)
+                    : null;
+                ringTint = catColor;
+            }
+            else if (showHoverOverlay && !isLocked)
+            {
+                ringSprite = styleSet != null
+                    ? (styleSet.hoverRingWhiteSprite != null ? styleSet.hoverRingWhiteSprite : styleSet.hoverRingSprite)
+                    : null;
+                ringTint = new Color(catColor.r, catColor.g, catColor.b, 0.90f);
+            }
+            else if (canMergeNow)
+            {
+                ringSprite = styleSet != null
+                    ? (styleSet.hoverRingWhiteSprite != null ? styleSet.hoverRingWhiteSprite : styleSet.hoverRingSprite)
+                    : null;
+                ringTint = data.sequenceRole == CardSequenceRole.Bridge
+                    ? MessageCardStyleSetSO.GetDefaultCardColor(CardColor.Insight)
+                    : catColor;
+                pulseMergeRing = ringSprite != null;
+                pulseRingColor = ringTint;
+            }
+
+            bool showRing = ringSprite != null;
             hoverRingImage.gameObject.SetActive(showRing);
             if (showRing)
             {
-                hoverRingImage.sprite = styleSet.hoverRingSprite;
+                hoverRingImage.sprite = ringSprite;
                 hoverRingImage.type = Image.Type.Sliced;
+                hoverRingImage.color = ringTint;
+            }
+        }
+
+        // 3. 锁定态轻磨砂白雾遮罩
+        if (lockedVeilImage != null)
+        {
+            bool showVeil = isLocked && styleSet != null && styleSet.lockedVeilSprite != null;
+            lockedVeilImage.gameObject.SetActive(showVeil);
+            if (showVeil)
+            {
+                lockedVeilImage.sprite = styleSet.lockedVeilSprite;
+                lockedVeilImage.type = Image.Type.Sliced;
+                lockedVeilImage.color = Color.white;
+            }
+        }
+
+        // 4. 左上角独立浮动层：已入队显示实体序号圆标 ①~④；未入队且可融合时显示显眼「🔗 可融合」高光胶囊！
+        if (queueOrderBadgeRoot != null)
+        {
+            queueOrderBadgeRoot.SetActive(isQueued);
+            if (isQueued)
+            {
+                if (queueOrderBadgeRingImage != null && styleSet != null && styleSet.queueOrderBadgeRingSprite != null)
+                {
+                    queueOrderBadgeRingImage.sprite = styleSet.queueOrderBadgeRingSprite;
+                    queueOrderBadgeRingImage.color = Color.white;
+                }
+                if (queueOrderBadgeFillImage != null)
+                {
+                    if (styleSet != null && styleSet.queueOrderBadgeSprite != null)
+                        queueOrderBadgeFillImage.sprite = styleSet.queueOrderBadgeSprite;
+                    queueOrderBadgeFillImage.color = catColor;
+                }
+                if (queueOrderBadgeText != null)
+                {
+                    queueOrderBadgeText.font = uiFont;
+                    queueOrderBadgeText.text = boundQueueOrder.ToString();
+                    queueOrderBadgeText.color = Color.white;
+                }
+            }
+        }
+
+        if (mergeReadyBadgeRoot != null)
+        {
+            mergeReadyBadgeRoot.SetActive(canMergeNow);
+            if (canMergeNow)
+            {
+                Color mergeBg = data.sequenceRole == CardSequenceRole.Bridge
+                    ? MessageCardStyleSetSO.GetDefaultCardColor(CardColor.Insight)
+                    : catColor;
+
+                if (mergeReadyBadgeBgImage != null)
+                {
+                    if (styleSet != null && styleSet.capsuleSprite != null)
+                    {
+                        mergeReadyBadgeBgImage.sprite = styleSet.capsuleSprite;
+                        mergeReadyBadgeBgImage.type = Image.Type.Sliced;
+                    }
+                    mergeReadyBadgeBgImage.color = mergeBg;
+                }
+                if (mergeReadyBadgeIconImage != null)
+                {
+                    Sprite ic = styleSet != null ? styleSet.chainLinkIcon : null;
+                    mergeReadyBadgeIconImage.gameObject.SetActive(ic != null);
+                    if (ic != null)
+                    {
+                        mergeReadyBadgeIconImage.sprite = ic;
+                        mergeReadyBadgeIconImage.color = Color.white;
+                    }
+                }
+                if (mergeReadyBadgeText != null)
+                {
+                    mergeReadyBadgeText.font = uiFont;
+                    mergeReadyBadgeText.text = data.sequenceRole == CardSequenceRole.Bridge ? "可桥接融合" : "可融合";
+                    mergeReadyBadgeText.color = Color.white;
+                }
             }
         }
 
         if (dividerImage != null)
-            dividerImage.color = style.dividerColor;
+            dividerImage.color = new Color(catColor.r, catColor.g, catColor.b, 0.16f);
 
-        // 2. Top Row: Fixed-identity Category pill + icon + optional cardName / Exhaust pill
-        Color catColor = styleSet != null
-            ? styleSet.GetCategoryColor(data.category)
-            : new Color(0.231f, 0.510f, 0.965f, 1f);
-
-        if (visualState == MessageCardVisualState.Locked)
-            catColor = new Color(0.549f, 0.580f, 0.635f, 1f);
-
+        // 5. L1 顶栏（突出颜色与费用）
         if (categoryAccentImage != null)
         {
             if (styleSet != null && styleSet.capsuleSprite != null)
@@ -337,13 +525,13 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
                 categoryAccentImage.sprite = styleSet.capsuleSprite;
                 categoryAccentImage.type = Image.Type.Sliced;
             }
-            categoryAccentImage.color = new Color(catColor.r, catColor.g, catColor.b, 0.14f);
+            categoryAccentImage.color = new Color(catColor.r, catColor.g, catColor.b, 0.16f);
         }
 
         if (categoryLabelText != null)
         {
             categoryLabelText.font = uiFont;
-            categoryLabelText.text = MessageCardStyleSetSO.GetCategoryShortLabel(data.category);
+            categoryLabelText.text = CardColorHelper.GetShortLabel(data.color);
             categoryLabelText.color = catColor;
         }
 
@@ -351,7 +539,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         {
             Sprite resolvedIcon = data.icon != null
                 ? data.icon
-                : (styleSet != null ? styleSet.GetCategoryIcon(data.category) : null);
+                : (styleSet != null ? styleSet.GetCardColorIcon(data.color) : null);
             bool hasIcon = resolvedIcon != null;
             iconImage.gameObject.SetActive(hasIcon);
             if (hasIcon)
@@ -361,6 +549,8 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             }
         }
 
+        RenderRoleBadge(data.sequenceRole, uiFont);
+
         if (cardNameText != null)
         {
             bool showName = !data.exhaustOnSend && !string.IsNullOrEmpty(data.displayName);
@@ -368,8 +558,8 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             if (showName)
             {
                 cardNameText.font = uiFont;
-                cardNameText.text = TrimCardName(data.displayName);
-                cardNameText.color = visualState == MessageCardVisualState.Locked ? CardNameLockedColor : CardNameColor;
+                cardNameText.text = TrimCardName(data.displayName, data.sequenceRole != CardSequenceRole.None ? 5 : 8);
+                cardNameText.color = isLocked ? TextMuted : TextCardName;
             }
         }
 
@@ -385,18 +575,26 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
                         exhaustBadgeImage.sprite = styleSet.capsuleSprite;
                         exhaustBadgeImage.type = Image.Type.Sliced;
                     }
-                    exhaustBadgeImage.color = new Color(0.392f, 0.431f, 0.502f, 0.13f);
+                    exhaustBadgeImage.color = ChipNeutralBg;
                 }
                 if (exhaustBadgeText != null)
                 {
                     exhaustBadgeText.font = uiFont;
                     exhaustBadgeText.text = "消耗";
-                    exhaustBadgeText.color = new Color(0.369f, 0.412f, 0.486f, 1f);
+                    exhaustBadgeText.color = TextMuted;
                 }
             }
         }
 
-        // 3. Token badge (Hex Crystal + number)
+        // Token 六角晶体角标（余费紧张仅此处变警示红）
+        Color tokBg;
+        if (isTightTokens && !isLocked)
+            tokBg = DangerRed;
+        else if (data.tokenCost == 0 && data.color != CardColor.Rose)
+            tokBg = FreeEmerald;
+        else
+            tokBg = catColor;
+
         if (tokenBadgeImage != null)
         {
             if (styleSet != null && styleSet.capsuleSprite != null)
@@ -404,7 +602,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
                 tokenBadgeImage.sprite = styleSet.capsuleSprite;
                 tokenBadgeImage.type = Image.Type.Sliced;
             }
-            tokenBadgeImage.color = style.tokenBadgeBgColor;
+            tokenBadgeImage.color = tokBg;
         }
 
         bool hasHexIcon = tokenHexIcon != null && styleSet != null && styleSet.tokenHexSprite != null;
@@ -414,7 +612,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             if (hasHexIcon)
             {
                 tokenHexIcon.sprite = styleSet.tokenHexSprite;
-                tokenHexIcon.color = style.tokenBadgeTextColor;
+                tokenHexIcon.color = Color.white;
             }
         }
 
@@ -422,13 +620,14 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         {
             tokenCostText.font = uiFont;
             tokenCostText.text = hasHexIcon ? data.tokenCost.ToString() : $"{data.tokenCost}T";
-            tokenCostText.color = style.tokenBadgeTextColor;
+            tokenCostText.color = Color.white;
         }
 
-        // 4. Layer 2: Structured visual Effect Strip
-        RenderEffectStrip(data, fitState, visualState, currentBarrier, uiFont, style);
+        // 6. L2 战术核心区（大字 15px 效果芯片 + 数值临时变动异色高亮 + 13px 加成行）
+        RenderEffectStrip(data, fitState, isSweet, isBacklash, isLocked, currentBarrier, uiFont);
+        RenderBonusRow(data, catColor, isLocked, uiFont);
 
-        // 5. Layer 3: Narrative chat quote (Noto Serif SC)
+        // 7. L3 轻量化叙事台词（11px 思源宋体，柔和灰让位给玩法信息）
         if (titleText != null)
         {
             titleText.font = narrativeFont;
@@ -436,60 +635,105 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             if (!string.IsNullOrEmpty(rawLine) && !rawLine.StartsWith("“") && !rawLine.StartsWith("「") && !rawLine.StartsWith("（"))
                 rawLine = $"“{rawLine}”";
             titleText.text = rawLine;
-            titleText.color = style.titleTextColor;
+            titleText.color = isLocked ? TextMuted : TextNarrative;
         }
 
-        // 6. Layer 4: Dynamic 0..maxDistance range chips with top pointer
-        RenderRangeChips(data, currentDistance, maxDistance, uiFont);
+        // 8. L4 降噪底栏
+        RenderRangeArea(data, currentDistance, maxDistance, uiFont);
 
-        // 7. Bottom-right status pill (hidden on quiet Normal state to eliminate clutter)
-        bool showFitBadge = visualState != MessageCardVisualState.Normal || isSelected;
-        GameObject badgeObj = fitBadgeRoot != null
-            ? fitBadgeRoot
-            : (fitBadgeImage != null ? fitBadgeImage.gameObject : null);
+        // 9. 右下角正交状态微标
+        RenderStatusBadge(data, isSweet, isBacklash, isLocked, isTightTokens, isQueued, canMergeNow, currentBarrier, catColor, catLightBg, uiFont);
+    }
 
-        if (badgeObj != null)
-            badgeObj.SetActive(showFitBadge);
+    private void RenderRoleBadge(CardSequenceRole role, Font uiFont)
+    {
+        if (roleBadgeRoot == null) return;
+        bool hasRole = role != CardSequenceRole.None;
+        roleBadgeRoot.SetActive(hasRole);
+        if (!hasRole) return;
 
-        if (showFitBadge)
+        Color bgCol;
+        Color fgCol;
+        string label = CardColorHelper.GetRoleLabel(role);
+        switch (role)
         {
-            if (fitBadgeImage != null)
+            case CardSequenceRole.Opener:
+                bgCol = ChipTealBg;
+                fgCol = ChipTealFg;
+                break;
+            case CardSequenceRole.Finisher:
+                bgCol = ChipBlueBg;
+                fgCol = ChipBlueFg;
+                break;
+            default:
+                bgCol = ChipPurpleBg;
+                fgCol = ChipPurpleFg;
+                break;
+        }
+
+        if (roleBadgeBgImage != null)
+        {
+            if (styleSet != null && styleSet.capsuleSprite != null)
             {
-                if (styleSet != null && styleSet.capsuleSprite != null)
-                {
-                    fitBadgeImage.sprite = styleSet.capsuleSprite;
-                    fitBadgeImage.type = Image.Type.Sliced;
-                }
-                fitBadgeImage.color = style.fitBadgeBgColor;
+                roleBadgeBgImage.sprite = styleSet.capsuleSprite;
+                roleBadgeBgImage.type = Image.Type.Sliced;
             }
-            if (fitBadgeText != null)
+            roleBadgeBgImage.color = bgCol;
+        }
+
+        if (roleBadgeIconImage != null)
+        {
+            Sprite rIcon = styleSet != null ? styleSet.GetRoleIcon(role) : null;
+            roleBadgeIconImage.gameObject.SetActive(rIcon != null);
+            if (rIcon != null)
             {
-                fitBadgeText.font = uiFont;
-                string statusLabel = ResolveStatusLabel(data, visualState, currentBarrier, style.defaultStatusLabel);
-                if (isSelected && baseVisualState == MessageCardVisualState.Normal)
-                    statusLabel = "已选中 · 点发送";
-                fitBadgeText.text = statusLabel;
-                fitBadgeText.color = style.fitBadgeTextColor;
+                roleBadgeIconImage.sprite = rIcon;
+                roleBadgeIconImage.color = fgCol;
             }
+        }
+
+        if (roleBadgeText != null)
+        {
+            roleBadgeText.font = uiFont;
+            roleBadgeText.text = label;
+            roleBadgeText.color = fgCol;
         }
     }
 
     private void RenderEffectStrip(
         MessageSO data,
         DistanceFitState fitState,
-        MessageCardVisualState visualState,
+        bool isSweet,
+        bool isBacklash,
+        bool isLocked,
         int currentBarrier,
-        Font uiFont,
-        MessageCardVariantStyle style)
+        Font uiFont)
     {
         if (effectStripBgImage != null)
         {
-            if (styleSet != null && styleSet.effectStripSprite != null)
+            if (isBacklash && styleSet != null && styleSet.backlashStripSprite != null)
             {
-                effectStripBgImage.sprite = styleSet.effectStripSprite;
+                effectStripBgImage.sprite = styleSet.backlashStripSprite;
                 effectStripBgImage.type = Image.Type.Sliced;
+                effectStripBgImage.color = Color.white;
             }
-            effectStripBgImage.color = ResolveEffectStripBg(visualState);
+            else
+            {
+                if (styleSet != null && styleSet.effectStripSprite != null)
+                {
+                    effectStripBgImage.sprite = styleSet.effectStripSprite;
+                    effectStripBgImage.type = Image.Type.Sliced;
+                }
+
+                if (isSweet)
+                    effectStripBgImage.color = new Color(1.000f, 0.984f, 0.914f, 1f);
+                else if (!isLocked && (boundDynamic.CanMergeWithDraftTail || boundDynamic.MergeBonusWillTrigger))
+                    effectStripBgImage.color = new Color(0.945f, 0.961f, 1.000f, 1f);
+                else if (data.color == CardColor.Rose)
+                    effectStripBgImage.color = new Color(1.000f, 0.961f, 0.969f, 1f);
+                else
+                    effectStripBgImage.color = new Color(0.953f, 0.967f, 0.988f, 1f);
+            }
         }
 
         bool hasChipSlots = effectChipSlots != null && effectChipSlots.Length > 0;
@@ -499,19 +743,16 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             {
                 summaryText.gameObject.SetActive(true);
                 summaryText.font = uiFont;
-                summaryText.text = FormatEffectPreview(data, fitState, visualState, currentBarrier);
-                summaryText.color = style.effectTextColor;
+                summaryText.text = FormatEffectPreview(data, isLocked, currentBarrier);
+                summaryText.color = isBacklash ? ChipRedFg : TextPrimary;
             }
             return;
         }
 
         scratchChips.Clear();
-        bool useFallbackText = visualState == MessageCardVisualState.Locked;
+        BuildDynamicEffectChips(data, fitState, isSweet, isBacklash, isLocked, boundDynamic, scratchChips);
 
-        if (!useFallbackText)
-            BuildEffectChips(data, fitState, visualState, scratchChips);
-
-        if (useFallbackText || scratchChips.Count == 0)
+        if (scratchChips.Count == 0)
         {
             for (int i = 0; i < effectChipSlots.Length; i++)
             {
@@ -523,8 +764,8 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             {
                 summaryText.gameObject.SetActive(true);
                 summaryText.font = uiFont;
-                summaryText.text = FormatEffectPreview(data, fitState, visualState, currentBarrier);
-                summaryText.color = style.effectTextColor;
+                summaryText.text = FormatEffectPreview(data, isLocked, currentBarrier);
+                summaryText.color = TextMuted;
             }
             return;
         }
@@ -561,122 +802,290 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         }
     }
 
-    private static Color ResolveEffectStripBg(MessageCardVisualState visualState)
+    private void RenderBonusRow(MessageSO data, Color catColor, bool isLocked, Font uiFont)
     {
-        switch (visualState)
+        if (bonusRowRoot == null) return;
+
+        string text = null;
+        Sprite icon = null;
+        Color accent = catColor;
+        bool isActiveNow = false;
+
+        if (data.sequenceRole == CardSequenceRole.Bridge)
         {
-            case MessageCardVisualState.SweetSpot:
-            case MessageCardVisualState.Backlash:
-            case MessageCardVisualState.CoreDraftReady:
-                return Color.white;
-            case MessageCardVisualState.Noise:
-            case MessageCardVisualState.Locked:
-            case MessageCardVisualState.InsufficientTokens:
-                return new Color(0.953f, 0.961f, 0.976f, 0.92f);
-            default:
-                return new Color(0.957f, 0.973f, 0.996f, 1f);
+            isActiveNow = !isLocked && (boundDynamic.CanMergeWithDraftTail || boundDynamic.MergeBonusWillTrigger);
+            text = isActiveNow ? "✓ 桥接生效：焊连左右异色卡" : "桥接：无视颜色焊连左右卡";
+            icon = styleSet != null ? styleSet.chainLinkIcon : null;
+            accent = isActiveNow ? TempBuffPurpleBg : MessageCardStyleSetSO.GetDefaultCardColor(CardColor.Insight);
+        }
+        else if (data.mergeBonusEffects != null && data.mergeBonusEffects.Count > 0)
+        {
+            isActiveNow = !isLocked && boundDynamic.MergeBonusWillTrigger;
+            text = isActiveNow
+                ? $"✓ 合并触发：{FormatBonusList(data.mergeBonusEffects)}"
+                : $"合并：{FormatBonusList(data.mergeBonusEffects)}";
+            icon = styleSet != null ? styleSet.chainLinkIcon : null;
+            accent = isActiveNow ? TempBuffBg : catColor;
+        }
+        else if (data.sequenceRole != CardSequenceRole.None && data.sequenceBonusEffects != null && data.sequenceBonusEffects.Count > 0)
+        {
+            isActiveNow = !isLocked && boundDynamic.SequenceRoleWillTrigger;
+            string rLabel = CardColorHelper.GetRoleLabel(data.sequenceRole);
+            text = isActiveNow
+                ? $"✓ {rLabel}触发：{FormatBonusList(data.sequenceBonusEffects)}"
+                : $"{rLabel}：{FormatBonusList(data.sequenceBonusEffects)}";
+            icon = styleSet != null ? styleSet.GetRoleIcon(data.sequenceRole) : null;
+            accent = isActiveNow ? TempBuffBg : (data.sequenceRole == CardSequenceRole.Opener ? ChipTealFg : ChipBlueFg);
+        }
+        else if (data.color == CardColor.Gray && boundDynamic.AbsorbGrayNoiseActive)
+        {
+            isActiveNow = !isLocked && (boundDynamic.CanMergeWithDraftTail || boundDynamic.MergeBonusWillTrigger);
+            text = isActiveNow ? "✓ 吞噬触发：自动消耗并额外破防" : "解读：可与相邻基色合并吞噬";
+            icon = styleSet != null ? styleSet.absorbNoiseIcon : null;
+            accent = isActiveNow ? TempBuffPurpleBg : MessageCardStyleSetSO.GetDefaultCardColor(CardColor.Insight);
+        }
+
+        bool show = !string.IsNullOrEmpty(text);
+        bonusRowRoot.SetActive(show);
+        if (!show) return;
+
+        if (bonusDividerImage != null)
+            bonusDividerImage.color = isActiveNow
+                ? new Color(accent.r, accent.g, accent.b, 0.35f)
+                : new Color(0.863f, 0.890f, 0.933f, 0.82f);
+
+        if (bonusIconImage != null)
+        {
+            bonusIconImage.gameObject.SetActive(icon != null);
+            if (icon != null)
+            {
+                bonusIconImage.sprite = icon;
+                bonusIconImage.color = accent;
+            }
+        }
+
+        if (bonusText != null)
+        {
+            bonusText.font = uiFont;
+            bonusText.fontStyle = FontStyle.Bold;
+            bonusText.text = text;
+            bonusText.color = accent;
         }
     }
 
-    private static void BuildEffectChips(
+    private static int SumEffectAmount(List<SessionEffect> list, SessionEffectType type)
+    {
+        if (list == null) return 0;
+        int sum = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] != null && list[i].type == type)
+                sum += list[i].amount;
+        }
+        return sum;
+    }
+
+    private static bool HasEffectType(List<SessionEffect> list, SessionEffectType type)
+    {
+        if (list == null) return false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] != null && list[i].type == type) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 构造核心效果芯片：
+    /// 自动比对「卡牌基础常态数值」与「当前实时预测数值（含甜点/反噬/合并加成/上下文解读增益）」，
+    /// 一旦数值发生临时变动，立即以异色高亮芯片呈现（增益=亮翡翠绿白字+↑；恶化=警示红白字+▲）。
+    /// </summary>
+    private static void BuildDynamicEffectChips(
         MessageSO data,
         DistanceFitState fitState,
-        MessageCardVisualState visualState,
+        bool isSweet,
+        bool isBacklash,
+        bool isLocked,
+        MessageCardDynamicContext dyn,
         List<EffectChipData> output)
     {
-        if (visualState == MessageCardVisualState.CoreDraftReady)
+        if (data.color == CardColor.Rose)
         {
             output.Add(new EffectChipData
             {
-                label = "♥ 送出真心 · 达成理解",
+                label = "送出真心 · 达成理解",
                 bgColor = ChipRoseBg,
                 textColor = ChipRoseFg
             });
             return;
         }
 
-        List<SessionEffect> effects = data.GetEffectsFor(fitState);
-        if (effects == null || effects.Count == 0)
-            effects = data.normalEffects;
+        List<SessionEffect> normalList = data.normalEffects;
+        List<SessionEffect> activeList = data.GetEffectsFor(fitState);
+        if (activeList == null || activeList.Count == 0)
+            activeList = normalList;
 
-        if (effects == null || effects.Count == 0)
+        if (activeList == null || activeList.Count == 0)
         {
-            if (data.category == MessageCategory.Noise)
+            if (data.color == CardColor.Gray)
             {
+                bool boosted = !isLocked && dyn.BonusBarrierDelta < 0;
                 output.Add(new EffectChipData
                 {
-                    label = "移除杂讯",
-                    bgColor = ChipMutedBg,
-                    textColor = ChipMutedFg
-                });
-                output.Add(new EffectChipData
-                {
-                    label = "可留待转化",
-                    bgColor = ChipPurpleBg,
-                    textColor = ChipPurpleFg
+                    label = boosted ? $"吞噬破防 {dyn.BonusBarrierDelta} ↑" : (dyn.AbsorbGrayNoiseActive ? "可被基色吞噬" : "移除杂讯"),
+                    bgColor = boosted ? TempBuffPurpleBg : (dyn.AbsorbGrayNoiseActive ? ChipPurpleBg : ChipMutedBg),
+                    textColor = boosted ? Color.white : (dyn.AbsorbGrayNoiseActive ? ChipPurpleFg : ChipMutedFg)
                 });
             }
             return;
         }
 
-        bool isSweet = visualState == MessageCardVisualState.SweetSpot;
-        bool isBacklash = visualState == MessageCardVisualState.Backlash;
+        int baseBarrier = SumEffectAmount(normalList, SessionEffectType.ModifyBarrier);
+        int baseDistance = SumEffectAmount(normalList, SessionEffectType.ModifyDistance);
+        int baseStability = SumEffectAmount(normalList, SessionEffectType.ModifyStability);
+        int baseTokens = SumEffectAmount(normalList, SessionEffectType.ModifyTokens);
 
-        for (int i = 0; i < effects.Count; i++)
+        bool appliedBarrierBonus = false;
+        bool appliedDistanceBonus = false;
+        bool appliedStabilityBonus = false;
+        bool appliedTokensBonus = false;
+
+        for (int i = 0; i < activeList.Count; i++)
         {
-            SessionEffect eff = effects[i];
+            SessionEffect eff = activeList[i];
             if (eff == null) continue;
 
             switch (eff.type)
             {
                 case SessionEffectType.ModifyBarrier:
-                    if (eff.amount < 0)
+                {
+                    int effectiveAmt = eff.amount;
+                    if (!isLocked && !appliedBarrierBonus && dyn.BonusBarrierDelta != 0)
+                    {
+                        effectiveAmt += dyn.BonusBarrierDelta;
+                        appliedBarrierBonus = true;
+                    }
+                    bool changed = !isLocked && effectiveAmt != baseBarrier;
+                    bool better = changed && effectiveAmt < baseBarrier;
+                    bool worse = (changed && effectiveAmt > baseBarrier) || effectiveAmt > 0;
+
+                    if (better)
                     {
                         output.Add(new EffectChipData
                         {
-                            label = isSweet ? $"★ 心防 {eff.amount}" : $"心防 {eff.amount}",
-                            bgColor = isSweet ? ChipGreenBg : ChipNeutralBg,
-                            textColor = isSweet ? ChipGreenFg : ChipNeutralFg
+                            label = $"心防 {effectiveAmt} ↑",
+                            bgColor = TempBuffBg,
+                            textColor = Color.white
+                        });
+                    }
+                    else if (worse)
+                    {
+                        output.Add(new EffectChipData
+                        {
+                            label = effectiveAmt > 0 ? $"▲ 心防 +{effectiveAmt}" : $"▼ 心防 {effectiveAmt}",
+                            bgColor = TempNerfBg,
+                            textColor = Color.white
                         });
                     }
                     else
                     {
                         output.Add(new EffectChipData
                         {
-                            label = $"▲ 心防 +{eff.amount}",
-                            bgColor = ChipRedBg,
-                            textColor = ChipRedFg
+                            label = $"心防 {effectiveAmt}",
+                            bgColor = ChipNeutralBg,
+                            textColor = ChipNeutralFg
                         });
                     }
                     break;
+                }
 
                 case SessionEffectType.ModifyStability:
-                    if (eff.amount >= 0)
+                {
+                    int effectiveAmt = eff.amount;
+                    if (!isLocked && !appliedStabilityBonus && dyn.BonusStabilityDelta != 0)
+                    {
+                        effectiveAmt += dyn.BonusStabilityDelta;
+                        appliedStabilityBonus = true;
+                    }
+                    bool changed = !isLocked && effectiveAmt != baseStability;
+                    bool better = changed && effectiveAmt > baseStability;
+                    bool worse = (changed && effectiveAmt < baseStability) || effectiveAmt < 0;
+
+                    if (better)
                     {
                         output.Add(new EffectChipData
                         {
-                            label = $"稳定 +{eff.amount}",
+                            label = $"稳态 +{effectiveAmt} ↑",
+                            bgColor = TempBuffBg,
+                            textColor = Color.white
+                        });
+                    }
+                    else if (worse)
+                    {
+                        output.Add(new EffectChipData
+                        {
+                            label = $"▲ 稳态 {effectiveAmt}",
+                            bgColor = TempNerfBg,
+                            textColor = Color.white
+                        });
+                    }
+                    else
+                    {
+                        output.Add(new EffectChipData
+                        {
+                            label = $"稳态 +{effectiveAmt}",
                             bgColor = ChipGreenBg,
                             textColor = ChipGreenFg
                         });
                     }
-                    else
-                    {
-                        output.Add(new EffectChipData
-                        {
-                            label = $"▲ 稳定 {eff.amount}",
-                            bgColor = ChipRedBg,
-                            textColor = ChipRedFg
-                        });
-                    }
                     break;
+                }
 
                 case SessionEffectType.ModifyDistance:
-                    if (eff.amount < 0)
+                {
+                    int effectiveAmt = eff.amount;
+                    if (!isLocked && !appliedDistanceBonus && dyn.BonusDistanceDelta != 0)
+                    {
+                        effectiveAmt += dyn.BonusDistanceDelta;
+                        appliedDistanceBonus = true;
+                    }
+                    bool changed = !isLocked && effectiveAmt != baseDistance;
+                    bool isOffsetRetreat = changed && baseDistance > 0 && effectiveAmt <= 0;
+                    bool isBetterApproach = changed && effectiveAmt < baseDistance;
+                    bool isWorsePush = isBacklash || (changed && effectiveAmt > baseDistance);
+
+                    if (isOffsetRetreat)
                     {
                         output.Add(new EffectChipData
                         {
-                            label = $"← 拉近 {Mathf.Abs(eff.amount)}",
+                            label = effectiveAmt == 0 ? "退远已抵消 ↑" : $"← 拉近 {Mathf.Abs(effectiveAmt)} ↑",
+                            bgColor = TempBuffBg,
+                            textColor = Color.white
+                        });
+                    }
+                    else if (isBetterApproach)
+                    {
+                        output.Add(new EffectChipData
+                        {
+                            label = $"← 拉近 {Mathf.Abs(effectiveAmt)} ↑",
+                            bgColor = TempBuffBg,
+                            textColor = Color.white
+                        });
+                    }
+                    else if (isWorsePush && effectiveAmt > 0)
+                    {
+                        output.Add(new EffectChipData
+                        {
+                            label = $"▲ 退远 {effectiveAmt}",
+                            bgColor = TempNerfBg,
+                            textColor = Color.white
+                        });
+                    }
+                    else if (effectiveAmt < 0)
+                    {
+                        output.Add(new EffectChipData
+                        {
+                            label = $"← 拉近 {Mathf.Abs(effectiveAmt)}",
                             bgColor = ChipBlueBg,
                             textColor = ChipBlueFg
                         });
@@ -685,19 +1094,20 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
                     {
                         output.Add(new EffectChipData
                         {
-                            label = $"→ 退远 {eff.amount}",
-                            bgColor = isBacklash ? ChipRedBg : ChipTealBg,
-                            textColor = isBacklash ? ChipRedFg : ChipTealFg
+                            label = $"→ 退远 {effectiveAmt}",
+                            bgColor = ChipTealBg,
+                            textColor = ChipTealFg
                         });
                     }
                     break;
+                }
 
                 case SessionEffectType.SetDistanceToMax:
                     output.Add(new EffectChipData
                     {
-                        label = "→ 退至最远",
-                        bgColor = ChipRedBg,
-                        textColor = ChipRedFg
+                        label = "▲ 退至最远",
+                        bgColor = TempNerfBg,
+                        textColor = Color.white
                     });
                     break;
 
@@ -713,9 +1123,9 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
                 case SessionEffectType.InjectMessageToDiscard:
                     output.Add(new EffectChipData
                     {
-                        label = $"杂讯 +{eff.amount}",
-                        bgColor = ChipRedBg,
-                        textColor = ChipRedFg
+                        label = $"▲ 杂讯 +{eff.amount}",
+                        bgColor = TempNerfBg,
+                        textColor = Color.white
                     });
                     break;
 
@@ -734,20 +1144,145 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
                     });
                     break;
 
+                case SessionEffectType.ModifyTokens:
+                {
+                    int effectiveAmt = eff.amount;
+                    if (!isLocked && !appliedTokensBonus && dyn.BonusTokensDelta != 0)
+                    {
+                        effectiveAmt += dyn.BonusTokensDelta;
+                        appliedTokensBonus = true;
+                    }
+                    bool boosted = !isLocked && effectiveAmt > baseTokens;
+                    output.Add(new EffectChipData
+                    {
+                        label = effectiveAmt >= 0 ? (boosted ? $"回 +{effectiveAmt}T ↑" : $"回 +{effectiveAmt}T") : $"耗 {effectiveAmt}T",
+                        bgColor = boosted ? TempBuffBg : (effectiveAmt >= 0 ? ChipGreenBg : TempNerfBg),
+                        textColor = (boosted || effectiveAmt < 0) ? Color.white : ChipGreenFg
+                    });
+                    break;
+                }
+
+                case SessionEffectType.ModifyNextTurnDraw:
+                    output.Add(new EffectChipData
+                    {
+                        label = $"下轮抽 +{eff.amount}",
+                        bgColor = ChipBlueBg,
+                        textColor = ChipBlueFg
+                    });
+                    break;
+
+                case SessionEffectType.GrantNextPacketShield:
+                    output.Add(new EffectChipData
+                    {
+                        label = "下条免反噬",
+                        bgColor = ChipTealBg,
+                        textColor = ChipTealFg
+                    });
+                    break;
+
                 case SessionEffectType.TriggerSessionComplete:
                     output.Add(new EffectChipData
                     {
-                        label = "♥ 送出真心 · 达成理解",
+                        label = "送出真心 · 达成理解",
                         bgColor = ChipRoseBg,
                         textColor = ChipRoseFg
                     });
                     break;
             }
         }
+
+        // 若该卡原本没有心防效果，但因合并/解读规则临时获得额外破防（且槽位有空），追加一枚亮紫异色临时芯片
+        if (!isLocked && !appliedBarrierBonus && dyn.BonusBarrierDelta < 0 && output.Count < 3)
+        {
+            output.Add(new EffectChipData
+            {
+                label = $"合破防 {dyn.BonusBarrierDelta} ↑",
+                bgColor = TempBuffPurpleBg,
+                textColor = Color.white
+            });
+        }
+        if (!isLocked && !appliedTokensBonus && dyn.BonusTokensDelta > 0 && output.Count < 3)
+        {
+            output.Add(new EffectChipData
+            {
+                label = $"合回 +{dyn.BonusTokensDelta}T ↑",
+                bgColor = TempBuffBg,
+                textColor = Color.white
+            });
+        }
     }
 
-    private void RenderRangeChips(MessageSO data, int currentDistance, int maxDistance, Font uiFont)
+    private static string FormatBonusList(List<SessionEffect> effects)
     {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < effects.Count; i++)
+        {
+            SessionEffect eff = effects[i];
+            if (eff == null) continue;
+            if (sb.Length > 0) sb.Append(" · ");
+            switch (eff.type)
+            {
+                case SessionEffectType.ModifyBarrier:
+                    sb.Append(eff.amount < 0 ? $"额外心防 {eff.amount}" : $"心防 +{eff.amount}");
+                    break;
+                case SessionEffectType.ModifyStability:
+                    sb.Append(eff.amount >= 0 ? $"稳态 +{eff.amount}" : $"稳态 {eff.amount}");
+                    break;
+                case SessionEffectType.ModifyDistance:
+                    sb.Append(eff.amount < 0 ? "抵消退远位移" : $"退远 {eff.amount}");
+                    break;
+                case SessionEffectType.ModifyTokens:
+                    sb.Append(eff.amount >= 0 ? $"额外回 +{eff.amount}T" : $"耗 {eff.amount}T");
+                    break;
+                case SessionEffectType.ModifyNextTurnDraw:
+                    sb.Append($"下轮额外抽 +{eff.amount}");
+                    break;
+                case SessionEffectType.GrantNextPacketShield:
+                    sb.Append("下条气泡免反噬");
+                    break;
+                case SessionEffectType.DrawMessages:
+                    sb.Append($"抽 +{eff.amount}");
+                    break;
+                default:
+                    sb.Append("额外强化");
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private void RenderRangeArea(MessageSO data, int currentDistance, int maxDistance, Font uiFont)
+    {
+        bool hasSpecialRangeRule =
+            data.color == CardColor.Rose ||
+            data.playableZone.kind != DistanceRuleKind.Any ||
+            data.sweetSpotZone.kind != DistanceRuleKind.None ||
+            data.backlashZone.kind != DistanceRuleKind.None;
+
+        if (anyRangePillRoot != null)
+        {
+            bool showAny = !hasSpecialRangeRule;
+            anyRangePillRoot.SetActive(showAny);
+            if (showAny)
+            {
+                if (anyRangePillImage != null)
+                {
+                    if (styleSet != null && styleSet.capsuleSprite != null)
+                    {
+                        anyRangePillImage.sprite = styleSet.capsuleSprite;
+                        anyRangePillImage.type = Image.Type.Sliced;
+                    }
+                    anyRangePillImage.color = ChipMutedBg;
+                }
+                if (anyRangePillText != null)
+                {
+                    anyRangePillText.font = uiFont;
+                    anyRangePillText.text = "全距离";
+                    anyRangePillText.color = ChipMutedFg;
+                }
+            }
+        }
+
         if (rangeChipSlots == null || rangeChipSlots.Length == 0) return;
 
         for (int i = 0; i < rangeChipSlots.Length; i++)
@@ -755,11 +1290,11 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             RangeChipSlot slot = rangeChipSlots[i];
             if (slot.root == null) continue;
 
-            bool visible = i <= maxDistance;
+            bool visible = hasSpecialRangeRule && i <= maxDistance;
             slot.root.SetActive(visible);
             if (!visible) continue;
 
-            bool isZeroCore = i == 0 && (data.category == MessageCategory.CoreDraft || data.playableZone.kind == DistanceRuleKind.ZeroOnly);
+            bool isZeroCore = i == 0 && (data.color == CardColor.Rose || data.playableZone.kind == DistanceRuleKind.ZeroOnly);
             bool playableAt = data.playableZone.Matches(i, maxDistance) && (i > 0 || isZeroCore || data.playableZone.kind == DistanceRuleKind.Any);
             bool isSweet = playableAt && data.sweetSpotZone.Matches(i, maxDistance);
             bool isBacklash = playableAt && data.backlashZone.Matches(i, maxDistance);
@@ -768,28 +1303,28 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             Color fg;
             if (isZeroCore)
             {
-                bg = styleSet != null ? styleSet.coreChipBg : new Color(0.910f, 0.333f, 0.502f, 1f);
+                bg = styleSet != null ? styleSet.coreChipBg : new Color(0.882f, 0.114f, 0.282f, 1f);
                 fg = styleSet != null ? styleSet.coreChipText : Color.white;
             }
             else if (isSweet)
             {
-                bg = styleSet != null ? styleSet.sweetChipBg : new Color(0.141f, 0.706f, 0.494f, 1f);
+                bg = styleSet != null ? styleSet.sweetChipBg : new Color(0.063f, 0.725f, 0.506f, 1f);
                 fg = styleSet != null ? styleSet.sweetChipText : Color.white;
             }
             else if (isBacklash)
             {
-                bg = styleSet != null ? styleSet.backlashChipBg : new Color(0.878f, 0.322f, 0.341f, 1f);
+                bg = styleSet != null ? styleSet.backlashChipBg : new Color(0.937f, 0.267f, 0.267f, 1f);
                 fg = styleSet != null ? styleSet.backlashChipText : Color.white;
             }
-            else if (playableAt && (i > 0 || data.requiresZeroBarrier == false))
+            else if (playableAt && (i > 0 || !data.requiresZeroBarrier))
             {
-                bg = styleSet != null ? styleSet.normalChipBg : new Color(0.831f, 0.886f, 0.961f, 1f);
-                fg = styleSet != null ? styleSet.normalChipText : new Color(0.180f, 0.290f, 0.463f, 1f);
+                bg = styleSet != null ? styleSet.normalChipBg : ChipBlueBg;
+                fg = styleSet != null ? styleSet.normalChipText : ChipBlueFg;
             }
             else
             {
-                bg = styleSet != null ? styleSet.disabledChipBg : new Color(0.894f, 0.914f, 0.941f, 1f);
-                fg = styleSet != null ? styleSet.disabledChipText : new Color(0.612f, 0.651f, 0.714f, 1f);
+                bg = styleSet != null ? styleSet.disabledChipBg : ChipNeutralBg;
+                fg = styleSet != null ? styleSet.disabledChipText : new Color(0.580f, 0.639f, 0.722f, 1f);
             }
 
             if (slot.backgroundImage != null)
@@ -805,7 +1340,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             bool isCurrent = i == currentDistance;
             Color ringCol = styleSet != null
                 ? styleSet.currentDistanceRingColor
-                : new Color(0.137f, 0.169f, 0.227f, 0.90f);
+                : new Color(0.118f, 0.161f, 0.231f, 0.90f);
 
             if (slot.ringImage != null)
             {
@@ -835,117 +1370,136 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
             if (slot.labelText != null)
             {
                 slot.labelText.font = uiFont;
-                slot.labelText.text = isZeroCore ? "♥" : i.ToString();
+                slot.labelText.text = i.ToString();
                 slot.labelText.color = fg;
             }
         }
     }
 
-    private static string TrimCardName(string name)
+    private void RenderStatusBadge(
+        MessageSO data,
+        bool isSweet,
+        bool isBacklash,
+        bool isLocked,
+        bool isTightTokens,
+        bool isQueued,
+        bool canMergeNow,
+        int currentBarrier,
+        Color catColor,
+        Color catLightBg,
+        Font uiFont)
+    {
+        GameObject badgeObj = fitBadgeRoot != null
+            ? fitBadgeRoot
+            : (fitBadgeImage != null ? fitBadgeImage.gameObject : null);
+        if (badgeObj == null) return;
+
+        string label = null;
+        Sprite icon = null;
+        Color bg = Color.clear;
+        Color fg = TextPrimary;
+
+        if (isLocked)
+        {
+            label = (data.requiresZeroBarrier && currentBarrier > 0) ? "心防未破 · 需距 0" : "距离不符";
+            icon = styleSet != null ? styleSet.lockIcon : null;
+            bg = LockBadgeBg;
+            fg = Color.white;
+        }
+        else if (isBacklash)
+        {
+            label = "越界反噬";
+            icon = styleSet != null ? styleSet.warnTriIcon : null;
+            bg = DangerRed;
+            fg = Color.white;
+        }
+        else if (isSweet)
+        {
+            label = "最佳契合";
+            icon = styleSet != null ? styleSet.starSweetIcon : null;
+            bg = ChipAmberBg;
+            fg = ChipAmberFg;
+        }
+        else if (isTightTokens && !isQueued)
+        {
+            label = "余费紧张";
+            icon = styleSet != null ? styleSet.warnTriIcon : null;
+            bg = ChipRedBg;
+            fg = ChipRedFg;
+        }
+        else if (canMergeNow)
+        {
+            label = data.sequenceRole == CardSequenceRole.Bridge ? "点击桥接融合" : "点击同色融合";
+            icon = styleSet != null ? styleSet.chainLinkIcon : null;
+            bg = data.sequenceRole == CardSequenceRole.Bridge ? ChipPurpleBg : catLightBg;
+            fg = data.sequenceRole == CardSequenceRole.Bridge ? ChipPurpleFg : catColor;
+        }
+        else if (data.color == CardColor.Gray && boundDynamic.AbsorbGrayNoiseActive)
+        {
+            label = "可合并吞噬";
+            icon = styleSet != null ? styleSet.absorbNoiseIcon : null;
+            bg = ChipPurpleBg;
+            fg = ChipPurpleFg;
+        }
+        else if (isQueued)
+        {
+            label = $"待发队列 #{boundQueueOrder}";
+            icon = null;
+            bg = catLightBg;
+            fg = catColor;
+        }
+
+        bool show = !string.IsNullOrEmpty(label);
+        badgeObj.SetActive(show);
+        if (!show) return;
+
+        if (fitBadgeImage != null)
+        {
+            if (styleSet != null && styleSet.capsuleSprite != null)
+            {
+                fitBadgeImage.sprite = styleSet.capsuleSprite;
+                fitBadgeImage.type = Image.Type.Sliced;
+            }
+            fitBadgeImage.color = bg;
+        }
+
+        if (fitBadgeIconImage != null)
+        {
+            fitBadgeIconImage.gameObject.SetActive(icon != null);
+            if (icon != null)
+            {
+                fitBadgeIconImage.sprite = icon;
+                fitBadgeIconImage.color = fg;
+            }
+        }
+
+        if (fitBadgeText != null)
+        {
+            fitBadgeText.font = uiFont;
+            fitBadgeText.text = label;
+            fitBadgeText.color = fg;
+        }
+    }
+
+    private static string TrimCardName(string name, int maxChars)
     {
         if (string.IsNullOrEmpty(name)) return string.Empty;
         int dotIdx = name.IndexOf('·');
         if (dotIdx > 0)
             name = name.Substring(0, dotIdx).Trim();
-        return name.Length > 9 ? name.Substring(0, 9) : name;
+        return name.Length > maxChars ? name.Substring(0, maxChars) : name;
     }
 
-    private static string ResolveStatusLabel(MessageSO data, MessageCardVisualState state, int currentBarrier, string fallback)
-    {
-        switch (state)
-        {
-            case MessageCardVisualState.SweetSpot:
-                return "★ 最佳契合";
-            case MessageCardVisualState.Backlash:
-                return "▲ 越界反噬";
-            case MessageCardVisualState.Locked:
-                if (data != null && data.requiresZeroBarrier && currentBarrier > 0)
-                    return "心防未破";
-                return "距离不符";
-            default:
-                return string.IsNullOrEmpty(fallback) ? string.Empty : fallback;
-        }
-    }
-
-    private static string FormatEffectPreview(
-        MessageSO data,
-        DistanceFitState fitState,
-        MessageCardVisualState visualState,
-        int currentBarrier)
+    private static string FormatEffectPreview(MessageSO data, bool isLocked, int currentBarrier)
     {
         if (data == null) return string.Empty;
-
-        if (visualState == MessageCardVisualState.Locked)
+        if (isLocked)
         {
             if (data.requiresZeroBarrier && currentBarrier > 0)
                 return "需心防归零并进入距离 0";
             return string.IsNullOrEmpty(data.effectSummary) ? "当前心理距离暂不可发送" : data.effectSummary;
         }
-
-        if (visualState == MessageCardVisualState.CoreDraftReady)
-            return "♥ 心防已融 · 0 费发出达成理解";
-
-        List<SessionEffect> effects = data.GetEffectsFor(fitState);
-        if (effects == null || effects.Count == 0)
-            effects = data.normalEffects;
-
-        if (effects == null || effects.Count == 0)
-            return string.IsNullOrEmpty(data.effectSummary) ? data.displayName : data.effectSummary;
-
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < effects.Count; i++)
-        {
-            SessionEffect eff = effects[i];
-            if (eff == null) continue;
-            if (i > 0) sb.Append(" · ");
-
-            switch (eff.type)
-            {
-                case SessionEffectType.ModifyBarrier:
-                    sb.Append(eff.amount < 0 ? $"心防 {eff.amount}" : $"心防 +{eff.amount}");
-                    break;
-                case SessionEffectType.ModifyStability:
-                    sb.Append(eff.amount < 0 ? $"稳定 {eff.amount}" : $"稳定 +{eff.amount}");
-                    break;
-                case SessionEffectType.ModifyDistance:
-                    sb.Append(eff.amount < 0 ? $"← 拉近 {Mathf.Abs(eff.amount)}" : $"→ 退远 {eff.amount}");
-                    break;
-                case SessionEffectType.SetDistanceToMax:
-                    sb.Append("→ 退至最远");
-                    break;
-                case SessionEffectType.DrawMessages:
-                    sb.Append($"抽 +{eff.amount}");
-                    break;
-                case SessionEffectType.InjectMessageToDiscard:
-                    sb.Append($"杂讯 +{eff.amount}");
-                    break;
-                case SessionEffectType.ConsumeHandByCategory:
-                    sb.Append($"转化杂讯(每条心防 {eff.amount})");
-                    break;
-                case SessionEffectType.TriggerSessionComplete:
-                    sb.Append("♥ 送出真心 · 达成理解");
-                    break;
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    private static MessageCardVariantStyle BuildFallbackStyle(MessageCardVisualState state)
-    {
-        return new MessageCardVariantStyle
-        {
-            bubbleTint = Color.white,
-            titleTextColor = new Color(0.137f, 0.169f, 0.227f, 1f),
-            effectTextColor = new Color(0.369f, 0.412f, 0.486f, 1f),
-            dividerColor = new Color(0.843f, 0.878f, 0.925f, 0.72f),
-            tokenBadgeBgColor = new Color(0.231f, 0.510f, 0.965f, 1f),
-            tokenBadgeTextColor = Color.white,
-            fitBadgeBgColor = new Color(0.369f, 0.412f, 0.486f, 0.14f),
-            fitBadgeTextColor = new Color(0.369f, 0.412f, 0.486f, 1f),
-            defaultStatusLabel = state.ToString(),
-            cardAlpha = state == MessageCardVisualState.Locked ? 0.72f : 1f
-        };
+        return string.IsNullOrEmpty(data.effectSummary) ? data.displayName : data.effectSummary;
     }
 
     private void HandleClick()
@@ -978,28 +1532,19 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
         if (visualRoot != null)
         {
+            // 始终锁死 localScale = (1,1,1)，仅做整数像素垂直抬升，杜绝悬停字糊！
+            visualRoot.localScale = Vector3.one;
             if (isSelected && isInteractable)
-            {
-                visualRoot.anchoredPosition = new Vector2(0f, hoverLiftY + 2f);
-                visualRoot.localScale = Vector3.one * (hoverScale + 0.01f);
-            }
+                visualRoot.anchoredPosition = new Vector2(0f, isHovering ? Mathf.Round(hoverLiftY) : 7f);
             else if (elevated)
-            {
-                visualRoot.anchoredPosition = new Vector2(0f, hoverLiftY);
-                visualRoot.localScale = Vector3.one * hoverScale;
-            }
+                visualRoot.anchoredPosition = new Vector2(0f, Mathf.Round(hoverLiftY));
             else
-            {
-                ResetVisualTransform();
-            }
+                visualRoot.anchoredPosition = Vector2.zero;
         }
 
         if (boundInstance != null)
         {
-            MessageCardVisualState visual = elevated && baseVisualState == MessageCardVisualState.Normal
-                ? MessageCardVisualState.Hover
-                : baseVisualState;
-            RenderCardContent(boundInstance, boundFitState, visual, boundCurrentDistance, boundMaxDistance, boundCurrentBarrier, showHoverOverlay: elevated);
+            RenderCardContent(boundInstance, boundFitState, baseVisualState, boundCurrentDistance, boundMaxDistance, boundCurrentBarrier, showHoverOverlay: elevated);
         }
     }
 

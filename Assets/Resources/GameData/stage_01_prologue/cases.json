@@ -16,16 +16,54 @@
       "handDrawCount": 4,
       "maxContextTurns": 8,
       "starterMessages": [
-        { "messageId": "s1_approach", "count": 3 },
-        { "messageId": "s1_retreat", "count": 2 },
-        { "messageId": "s1_resonate", "count": 2 },
-        { "messageId": "s1_core_draft", "count": 1 }
+        {
+          "messageId": "s1_core_draft",
+          "count": 1
+        },
+        {
+          "messageId": "s1_soft_step",
+          "count": 2
+        },
+        {
+          "messageId": "s1_empathy_hold",
+          "count": 2
+        },
+        {
+          "messageId": "s1_listen_echo",
+          "count": 2
+        },
+        {
+          "messageId": "s1_half_step",
+          "count": 2
+        },
+        {
+          "messageId": "s1_pivot_bridge",
+          "count": 2
+        }
       ],
       "extraMessageIds": [],
       "intentLoopIds": [
         "s1_intent_cold_wall",
         "s1_intent_close_spike"
       ]
+    },
+    {
+      "caseId": "case_teach",
+      "caseTitle": "教学",
+      "contactName": "心距 1.0",
+      "maxDistance": 4,
+      "minLockedDistance": 1,
+      "initialDistance": 3,
+      "maxBarrier": 15,
+      "maxStability": 15,
+      "tokensPerTurn": 3,
+      "handDrawCount": 4,
+      "maxContextTurns": 10,
+      "starterMessages": [],
+      "extraMessageIds": [],
+      "intentLoopIds": [],
+      "isTrainingStage": true,
+      "openingPartnerMessage": "我接下来将模拟一个"
     }
   ]
 }

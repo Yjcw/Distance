@@ -4,6 +4,76 @@ using System.Text;
 using UnityEngine;
 
 [Serializable]
+public class ClueInterpretationEntry
+{
+    public string id;
+    public string stanceName;
+    public string color = "Warm";
+    public string summary;
+    public int contextTurnCost = 1;
+    public string battleRuleType;
+    public int ruleValue;
+    public string ruleBadgeName;
+    public string ruleDescription;
+    public int initialBarrierReduction;
+    public int bonusStability;
+    public int initialDistanceShift;
+    public string unlockMessageId;
+    public string battleOpeningNote;
+    public string emitFlag;
+
+    public string DisplayStanceName => !string.IsNullOrWhiteSpace(stanceName) ? stanceName.Trim() : id;
+
+    public CardColor GetCardColor()
+    {
+        if (!string.IsNullOrWhiteSpace(color) && Enum.TryParse(color.Trim(), true, out CardColor parsed))
+            return parsed;
+        return CardColor.Warm;
+    }
+
+    public ClueBattleRuleType GetBattleRuleType()
+    {
+        if (!string.IsNullOrWhiteSpace(battleRuleType) && Enum.TryParse(battleRuleType.Trim(), true, out ClueBattleRuleType parsed))
+            return parsed;
+        return ClueBattleRuleType.None;
+    }
+
+    public ActiveClueRule BuildActiveRule(ContextClueEntry parentClue)
+    {
+        ClueBattleRuleType rt = GetBattleRuleType();
+        if (rt == ClueBattleRuleType.None) return null;
+        return new ActiveClueRule
+        {
+            clueId = parentClue != null ? parentClue.id : string.Empty,
+            interpretationId = id ?? string.Empty,
+            color = GetCardColor(),
+            ruleType = rt,
+            ruleValue = ruleValue,
+            badgeName = !string.IsNullOrWhiteSpace(ruleBadgeName) ? ruleBadgeName.Trim() : DisplayStanceName,
+            description = !string.IsNullOrWhiteSpace(ruleDescription) ? ruleDescription.Trim() : summary,
+            sourceLabel = parentClue != null ? parentClue.DisplayTitle : string.Empty
+        };
+    }
+
+    public string FormatEffectSummary()
+    {
+        List<string> parts = new List<string>();
+        if (GetBattleRuleType() != ClueBattleRuleType.None)
+        {
+            string badge = !string.IsNullOrWhiteSpace(ruleBadgeName) ? ruleBadgeName.Trim() : DisplayStanceName;
+            parts.Add($"规则【{badge}】");
+        }
+        if (initialBarrierReduction > 0) parts.Add($"开局心防 -{initialBarrierReduction}");
+        if (bonusStability > 0) parts.Add($"稳定度 +{bonusStability}");
+        if (initialDistanceShift < 0) parts.Add($"初始距离靠近 {Mathf.Abs(initialDistanceShift)} 格");
+        else if (initialDistanceShift > 0) parts.Add($"初始距离拉远 {initialDistanceShift} 格");
+        if (!string.IsNullOrWhiteSpace(unlockMessageId)) parts.Add("解锁专属话术");
+        if (parts.Count == 0) parts.Add("多义洞察视角");
+        return string.Join(" · ", parts);
+    }
+}
+
+[Serializable]
 public class ContextClueEntry
 {
     public string id;
@@ -20,8 +90,37 @@ public class ContextClueEntry
     public string unlockMessageId;
     public string battleOpeningNote;
     public string emitFlag;
+    public ClueInterpretationEntry[] interpretations;
 
     public string DisplayTitle => !string.IsNullOrWhiteSpace(title) ? title.Trim() : id;
+    public bool HasInterpretations => interpretations != null && interpretations.Length > 0;
+
+    public ClueInterpretationEntry FindInterpretation(string interpretationId)
+    {
+        if (!HasInterpretations) return null;
+        if (!string.IsNullOrWhiteSpace(interpretationId))
+        {
+            string key = interpretationId.Trim();
+            for (int i = 0; i < interpretations.Length; i++)
+            {
+                if (interpretations[i] != null &&
+                    string.Equals(interpretations[i].id, key, StringComparison.OrdinalIgnoreCase))
+                    return interpretations[i];
+            }
+        }
+        for (int i = 0; i < interpretations.Length; i++)
+        {
+            if (interpretations[i] != null) return interpretations[i];
+        }
+        return null;
+    }
+
+    public int GetEffectiveTurnCost(string selectedInterpretationId = null)
+    {
+        ClueInterpretationEntry interp = FindInterpretation(selectedInterpretationId);
+        if (interp != null) return Mathf.Max(0, interp.contextTurnCost);
+        return Mathf.Max(0, contextTurnCost);
+    }
 
     public bool AppliesToCase(SessionCaseSO caseConfig)
     {
@@ -30,8 +129,11 @@ public class ContextClueEntry
         return string.Equals(targetCaseId.Trim(), caseConfig.caseId, StringComparison.OrdinalIgnoreCase);
     }
 
-    public string FormatEffectSummary()
+    public string FormatEffectSummary(string selectedInterpretationId = null)
     {
+        ClueInterpretationEntry interp = FindInterpretation(selectedInterpretationId);
+        if (interp != null) return interp.FormatEffectSummary();
+
         List<string> parts = new List<string>();
         if (initialBarrierReduction > 0) parts.Add($"开局心防 -{initialBarrierReduction}");
         if (bonusStability > 0) parts.Add($"稳定度 +{bonusStability}");

@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 26b4c7fc20ef54545bbc53067a140d2f, type: 3}
+  m_Name: BattleUISkinSet_Default
+  m_EditorClassIdentifier: 
+  draftBarContainerSprite: {fileID: 21300000, guid: f7f31618479709449bca66071b125e6f, type: 3}
+  draftMergeGroupSprite: {fileID: 21300000, guid: d780f82e29f2f7247b28315aceaa8c21, type: 3}
+  draftSlotCapsuleSprite: {fileID: 21300000, guid: 439c8f05864fbd44fb26095787822eb3, type: 3}
+  draftSlotDeficitSprite: {fileID: 21300000, guid: e144651fc9ecade49a463a711d317ffa, type: 3}
+  draftMiniBtnSprite: {fileID: 21300000, guid: 0cce59a41f6e6634cbaa4c316a845a85, type: 3}
+  queueOrderBadgeSprite: {fileID: 21300000, guid: 2d68a1e8b7f26c448b9be46b666f3715, type: 3}
+  queueOrderBadgeRingSprite: {fileID: 21300000, guid: bc0fc923e15679b4fa5e21170149387c, type: 3}
+  capsuleWhiteSprite: {fileID: 21300000, guid: 427184283cebcc24f964776a2ce8be49, type: 3}
+  statusPillSprite: {fileID: 21300000, guid: f069ee74d31400641b226f1149ba1264, type: 3}
+  effectStripSprite: {fileID: 21300000, guid: 1b4423e3e7ea96e42a6f921a8fd40f2a, type: 3}
+  popupCardSprite: {fileID: 21300000, guid: ecb8cfa2f057f384f8c3105b391a9fb3, type: 3}
+  popupEntryRowSprite: {fileID: 21300000, guid: 3a7355b34d7d2c845b7c0fc3cf7b0776, type: 3}
+  cardStripeLeftSprite: {fileID: 21300000, guid: 0e180287ff9ea1d42831cf653689c8a2, type: 3}
+  toggleCheckBoxSprite: {fileID: 21300000, guid: 6eaa487ecd2a21d46a3e9d1a2a28fa3a, type: 3}
+  toggleCheckMarkSprite: {fileID: 21300000, guid: 42236dd04bac058499076097c8371dd9, type: 3}
+  chainLinkIcon: {fileID: 21300000, guid: edd482a591be35a44a003ac0925c1b26, type: 3}
+  moveLeftIcon: {fileID: 21300000, guid: d8afb74fe8b25a1448c7ade24bf6c992, type: 3}
+  moveRightIcon: {fileID: 21300000, guid: 3c04655f50204ac469aa0e03e2fc9ab7, type: 3}
+  arrowSepIcon: {fileID: 21300000, guid: 02a047a5fd411d14ba921efe03827d82, type: 3}
+  closeSmallIcon: {fileID: 21300000, guid: e63805aab0e93c7408da367178129076, type: 3}
+  starSweetIcon: {fileID: 21300000, guid: c74c38d88c505c44597941ec4eb56966, type: 3}
+  warnTriIcon: {fileID: 21300000, guid: 9730378154dd4424b86dc4088deb26df, type: 3}
+  buffAntiSpamIcon: {fileID: 21300000, guid: 932055979a8aa9945821ed7b0a8dc0ea, type: 3}
+  buffAntiEssayIcon: {fileID: 21300000, guid: a227dcb1f7a07df46b3dfd6117bfb8da, type: 3}
+  buffPathMineIcon: {fileID: 21300000, guid: 57735cdae13c73c47969a7f1503bb554, type: 3}
+  buffShieldLeafIcon: {fileID: 21300000, guid: aa561030189352d4f9f9a90521e20d21, type: 3}
+  buffMultiBubbleIcon: {fileID: 21300000, guid: 3f7811622a960dc48a644b55e6532100, type: 3}
+  buffAbsorbNoiseIcon: {fileID: 21300000, guid: 827034b202f476e45b9d7f2eb0a749a2, type: 3}
+  buffTokenRefundIcon: {fileID: 21300000, guid: d0cfde5c9ff4f0044894a7c4e17b6f9e, type: 3}
+  buffDrawSparkIcon: {fileID: 21300000, guid: 588ca3aa2ef74874b94dce902de4bcfb, type: 3}
+  buffSkipCheckIcon: {fileID: 21300000, guid: d628084b5f7e11147ac3465529cea568, type: 3}
+  warmColorIcon: {fileID: 21300000, guid: 4be355c7e6527d542a48278dd92b2a97, type: 3}
+  coolColorIcon: {fileID: 21300000, guid: ed3e2b99be1abd943a4a125f4260cb35, type: 3}
+  insightColorIcon: {fileID: 21300000, guid: e87fc5ea9fd6cf34eb027060703931d3, type: 3}
+  roseColorIcon: {fileID: 21300000, guid: d6379a79bd3a0604a879e0dbe25b1a68, type: 3}
+  grayColorIcon: {fileID: 21300000, guid: f99fca5f288af3b4e8296ef0371b9296, type: 3}

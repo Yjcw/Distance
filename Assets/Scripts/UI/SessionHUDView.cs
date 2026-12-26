@@ -9,10 +9,11 @@ using UnityEngine.UI;
 /// </summary>
 public class SessionHUDView : MonoBehaviour
 {
-    [Header("核心预制体")]
+    [Header("核心预制体与皮肤配置")]
     [SerializeField] private MessageItemView messageItemPrefab;
     [SerializeField] private ChatBubbleView chatBubblePrefab;
     [SerializeField] private StoryReplyOptionView storyReplyOptionPrefab;
+    [SerializeField] private BattleUISkinSetSO battleUISkin;
 
     [Header("区域 0：左侧会话栏与右侧 3 层显隐控制")]
     [SerializeField] private SessionListView sessionListView;
@@ -74,6 +75,17 @@ public class SessionHUDView : MonoBehaviour
     [SerializeField] private PileViewerPopup pileViewerPopup;
     [SerializeField] private ExternalLinkPopup externalLinkPopup;
     private ContextCluePopup contextCluePopup;
+    private ClueInterpretationModal clueInterpretationModal;
+    private StatusBuffTooltipView statusBuffTooltip;
+    private StatusBuffBarView partnerBuffBar;
+    private StatusBuffBarView agentBuffBar;
+    private DraftQueueBarView draftQueueBar;
+    private RectTransform distanceTrackPanelRect;
+    private RectTransform drawPileButtonRect;
+    private RectTransform rightPileButtonsRect;
+    private RectTransform leftToolsGroupRect;
+    private HorizontalLayoutGroup leftToolsGroupHlg;
+    private RectTransform centerStatusPillsRect;
     private Button contextClueHeaderButton;
     private RectTransform contextClueHeaderRect;
     private Image contextClueHeaderBg;
@@ -129,10 +141,17 @@ public class SessionHUDView : MonoBehaviour
     public event Action<MessagePileKind> PileViewRequested;
     public event Action ContextClueButtonClicked;
     public event Action ContextClueApplyAndRestartRequested;
+    public event Action<int> DraftSlotRemoveRequested;
+    public event Action<int, int> DraftSlotMoveRequested;
+    public event Action DraftQueueClearRequested;
+
+    /// <summary>由 SessionController 注入，用于解析当前预览/对战关卡（LinkTestScene 可留空）</summary>
+    public Func<SessionCaseSO> ActiveCaseResolver;
 
     public bool IsPilePopupVisible => pileViewerPopup != null && pileViewerPopup.IsVisible;
     public bool IsExternalLinkPopupVisible => externalLinkPopup != null && externalLinkPopup.IsVisible;
     public bool IsContextCluePopupVisible => contextCluePopup != null && contextCluePopup.IsVisible;
+    public bool IsInterpretationModalVisible => clueInterpretationModal != null && clueInterpretationModal.IsVisible;
 
     public void HideExternalLinkPopup()
     {
@@ -149,6 +168,18 @@ public class SessionHUDView : MonoBehaviour
     public void HideContextCluePopup()
     {
         if (contextCluePopup != null) contextCluePopup.Hide();
+    }
+
+    public void ShowInterpretationModal(ContextClueEntry entry, string sourceLabel, string sourceLinkId, SessionCaseSO activeCase = null)
+    {
+        EnsureContextClueUi();
+        if (clueInterpretationModal != null)
+            clueInterpretationModal.Show(entry, sourceLabel, sourceLinkId, activeCase);
+    }
+
+    public void HideInterpretationModal()
+    {
+        if (clueInterpretationModal != null) clueInterpretationModal.Hide();
     }
 
     private void Awake()
@@ -202,16 +233,29 @@ public class SessionHUDView : MonoBehaviour
         SetSelectedHandIndex(-1, false);
         ShowEndOverlay(false, "", "", true);
         EnsureContextClueUi();
+        EnsureBattleCompositeUi();
         GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleContextClueCollected);
         GameEventBus.Subscribe<ContextClueMountChangedEvent>(HandleContextClueMountChanged);
+        GameEventBus.Subscribe<ContextClueInterpretationRequestedEvent>(HandleInterpretationRequested);
+        GameEventBus.Subscribe<ContextClueInterpretationChangedEvent>(HandleInterpretationChanged);
     }
 
     private void OnDestroy()
     {
         GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleContextClueCollected);
         GameEventBus.Unsubscribe<ContextClueMountChangedEvent>(HandleContextClueMountChanged);
+        GameEventBus.Unsubscribe<ContextClueInterpretationRequestedEvent>(HandleInterpretationRequested);
+        GameEventBus.Unsubscribe<ContextClueInterpretationChangedEvent>(HandleInterpretationChanged);
         if (contextCluePopup != null)
             contextCluePopup.ApplyAndRestartRequested -= HandleContextClueApplyAndRestart;
+        if (clueInterpretationModal != null)
+            clueInterpretationModal.InterpretationConfirmed -= HandleInterpretationConfirmed;
+        if (draftQueueBar != null)
+        {
+            draftQueueBar.SlotRemoveRequested -= HandleDraftSlotRemoved;
+            draftQueueBar.SlotMoveRequested -= HandleDraftSlotMoved;
+            draftQueueBar.ClearRequested -= HandleDraftQueueCleared;
+        }
         if (sessionListView != null)
             sessionListView.ConversationSelected -= HandleConversationSelected;
 
@@ -234,6 +278,11 @@ public class SessionHUDView : MonoBehaviour
             SetGroupActive(storyOnlyRoots, false);
             SetGroupActive(readOnlyRoots, false);
             if (composerToolbarRoot != null) composerToolbarRoot.SetActive(false);
+
+            if (draftQueueBar != null) draftQueueBar.SetVisible(false);
+            if (partnerBuffBar != null) partnerBuffBar.Clear();
+            if (agentBuffBar != null) agentBuffBar.Clear();
+            if (statusBuffTooltip != null) statusBuffTooltip.HideImmediate();
 
             HidePilePopup();
             ShowEndOverlay(false, "", "", true);
@@ -264,15 +313,23 @@ public class SessionHUDView : MonoBehaviour
                 : readOnlyHint;
         }
 
-        // 非对战模式隐藏心防横幅与距离轨道后，自动扩展聊天气泡视口高度
+        // 严格按 1920×1080 像素预算分配空间：Battle 态为 46px 待发草稿栏留足干净通道，手牌区保持 226px 不变
+        EnsureBattleCompositeUi();
         if (chatFeedRect != null)
         {
-            chatFeedRect.offsetMin = isBattle ? new Vector2(0f, 146f) : new Vector2(0f, 12f);
+            chatFeedRect.offsetMin = isBattle ? new Vector2(0f, 174f) : new Vector2(0f, 12f);
             chatFeedRect.offsetMax = isBattle ? new Vector2(0f, -98f) : new Vector2(0f, -12f);
         }
 
+        ApplyBattleSpaceLayout(isBattle);
+
         if (!isBattle)
+        {
             HidePilePopup();
+            if (partnerBuffBar != null) partnerBuffBar.Clear();
+            if (agentBuffBar != null) agentBuffBar.Clear();
+            if (statusBuffTooltip != null) statusBuffTooltip.HideImmediate();
+        }
 
         UpdateContextClueHeaderPosition(isBattle);
         RefreshContextClueHeaderButton();
@@ -553,7 +610,9 @@ public class SessionHUDView : MonoBehaviour
         int currentDistance,
         int maxDistance,
         int currentBarrier,
-        int currentTokens)
+        int currentTokens,
+        IReadOnlyList<int> queuedHandIndices = null,
+        IReadOnlyList<MessageCardDynamicContext> dynamicContexts = null)
     {
         if (handPool == null || !handPool.IsValid) return;
 
@@ -570,13 +629,46 @@ public class SessionHUDView : MonoBehaviour
 
                 DistanceFitState fit = instance.Data.EvaluateFit(currentDistance, maxDistance, currentBarrier);
                 bool canAfford = currentTokens >= instance.Data.tokenCost;
+                int queueOrder = FindQueueOrderOneBased(queuedHandIndices, i);
+                MessageCardDynamicContext dyn = dynamicContexts != null && i < dynamicContexts.Count
+                    ? dynamicContexts[i]
+                    : default;
 
-                item.Bind(i, instance, fit, canAfford, currentDistance, maxDistance, currentBarrier);
+                item.Bind(i, instance, fit, canAfford, currentDistance, maxDistance, currentBarrier, queueOrder, allowQueueEvenIfTightTokens: true, dynamicContext: dyn);
                 writeIndex++;
             }
         }
 
         handPool.ReleaseRest(writeIndex);
+    }
+
+    public void RefreshDraftQueue(DraftQueuePreview preview, bool isInteractable, bool canCommitNow)
+    {
+        EnsureBattleCompositeUi();
+        if (draftQueueBar != null)
+            draftQueueBar.Refresh(preview, isInteractable);
+
+        if (sendButton != null)
+            sendButton.interactable = isInteractable && canCommitNow;
+    }
+
+    public void RefreshBattleBuffs(
+        IReadOnlyList<BattleBuffDescriptor> partnerBuffs,
+        IReadOnlyList<BattleBuffDescriptor> agentBuffs)
+    {
+        EnsureBattleCompositeUi();
+        if (partnerBuffBar != null) partnerBuffBar.Refresh(partnerBuffs);
+        if (agentBuffBar != null) agentBuffBar.Refresh(agentBuffs);
+    }
+
+    private static int FindQueueOrderOneBased(IReadOnlyList<int> queuedHandIndices, int handIndex)
+    {
+        if (queuedHandIndices == null) return 0;
+        for (int i = 0; i < queuedHandIndices.Count; i++)
+        {
+            if (queuedHandIndices[i] == handIndex) return i + 1;
+        }
+        return 0;
     }
 
     /// <summary>同步手牌选中态高亮与发送主按钮可用状态</summary>
@@ -883,6 +975,173 @@ public class SessionHUDView : MonoBehaviour
     private void HandleMessageHoverChanged(int index, bool hovering) => MessageHoverChanged?.Invoke(index, hovering);
     private void HandleStoryReplyClicked(int index) => StoryReplyClicked?.Invoke(index);
     private void HandleContextClueApplyAndRestart() => ContextClueApplyAndRestartRequested?.Invoke();
+    private void HandleDraftSlotRemoved(int queueIdx) => DraftSlotRemoveRequested?.Invoke(queueIdx);
+    private void HandleDraftSlotMoved(int queueIdx, int delta) => DraftSlotMoveRequested?.Invoke(queueIdx, delta);
+    private void HandleDraftQueueCleared() => DraftQueueClearRequested?.Invoke();
+
+    private void HandleInterpretationRequested(ContextClueInterpretationRequestedEvent evt)
+    {
+        if (evt.Entry == null || !evt.Entry.HasInterpretations) return;
+        SessionCaseSO activeCase = ActiveCaseResolver != null ? ActiveCaseResolver() : null;
+        ShowInterpretationModal(evt.Entry, evt.SourceLabel, evt.SourceLinkId, activeCase);
+    }
+
+    private void HandleInterpretationChanged(ContextClueInterpretationChangedEvent evt)
+    {
+        RefreshContextClueHeaderButton();
+    }
+
+    private void HandleInterpretationConfirmed(
+        ContextClueEntry entry,
+        ClueInterpretationEntry chosen,
+        bool isNew,
+        bool mountedNow)
+    {
+        RefreshContextClueHeaderButton();
+        if (entry == null || chosen == null) return;
+        contextPillPopElapsed = 0f;
+        string mountHint = mountedNow ? "并已挂载至对战" : "可在顶栏「上下文」挂载或切换视角";
+        string badge = !string.IsNullOrWhiteSpace(chosen.ruleBadgeName) ? chosen.ruleBadgeName.Trim() : chosen.DisplayStanceName;
+        ShowHudToast($"✦ 已按「{badge}」视角收录【{entry.DisplayTitle}】· {mountHint}");
+    }
+
+    #region 新战斗循环 UI（46px 待发草稿栏 + 双方 Buff 胶囊 + 悬浮 Tooltip + 空间管理）
+
+    private void EnsureBattleCompositeUi()
+    {
+        Transform overlayRoot = ResolveOverlayRoot();
+
+        if (statusBuffTooltip == null && overlayRoot != null)
+            statusBuffTooltip = StatusBuffTooltipView.CreateUnder(overlayRoot, battleUISkin);
+
+        // 1. 46px 待发草稿栏：挂在 ChatCanvasSlot 底部 y: 6..52
+        Transform chatCanvasSlot = transform.Find("ChatWindowFrame/ChatCanvasSlot");
+        if (chatCanvasSlot != null)
+        {
+            if (draftQueueBar == null)
+            {
+                draftQueueBar = DraftQueueBarView.CreateIn(chatCanvasSlot, battleUISkin);
+                if (draftQueueBar != null)
+                {
+                    draftQueueBar.SlotRemoveRequested += HandleDraftSlotRemoved;
+                    draftQueueBar.SlotMoveRequested += HandleDraftSlotMoved;
+                    draftQueueBar.ClearRequested += HandleDraftQueueCleared;
+                    draftQueueBar.SetVisible(false);
+                }
+            }
+
+            if (distanceTrackPanelRect == null)
+            {
+                Transform dt = chatCanvasSlot.Find("DistanceTrackPanel");
+                if (dt != null) distanceTrackPanelRect = dt as RectTransform;
+            }
+            if (drawPileButtonRect == null)
+            {
+                Transform dp = chatCanvasSlot.Find("Btn_DrawPile");
+                if (dp != null) drawPileButtonRect = dp as RectTransform;
+            }
+            if (rightPileButtonsRect == null)
+            {
+                Transform rp = chatCanvasSlot.Find("RightPileButtonsGroup");
+                if (rp != null) rightPileButtonsRect = rp as RectTransform;
+            }
+
+            // 2. 对方性格 Buff 胶囊条：内嵌于 StatusIntentBanner/IntentCard 右上角，不增加高度
+            if (partnerBuffBar == null)
+            {
+                Transform intentCard = chatCanvasSlot.Find("StatusIntentBanner/IntentCard");
+                if (intentCard != null)
+                {
+                    partnerBuffBar = StatusBuffBarView.CreateIn(intentCard, "PartnerBuffBar", statusBuffTooltip, TextAnchor.MiddleRight, battleUISkin);
+                    if (partnerBuffBar != null)
+                    {
+                        RectTransform rt = partnerBuffBar.GetComponent<RectTransform>();
+                        rt.anchorMin = new Vector2(1f, 1f);
+                        rt.anchorMax = new Vector2(1f, 1f);
+                        rt.pivot = new Vector2(1f, 1f);
+                        rt.anchoredPosition = new Vector2(-12f, -8f);
+                        rt.sizeDelta = new Vector2(260f, 26f);
+                        partnerBuffBar.gameObject.SetActive(false);
+                    }
+                }
+            }
+        }
+
+        // 3. 我方 Agent 解读模组 Buff 胶囊条：内嵌于 ComposerToolbarSlot 左中空隙（x: 196..484）
+        Transform toolbarSlot = transform.Find("ChatWindowFrame/ComposerSlot/ComposerToolbarSlot");
+        if (toolbarSlot != null)
+        {
+            if (leftToolsGroupRect == null)
+            {
+                Transform lt = toolbarSlot.Find("LeftToolsGroup");
+                if (lt != null)
+                {
+                    leftToolsGroupRect = lt as RectTransform;
+                    leftToolsGroupHlg = lt.GetComponent<HorizontalLayoutGroup>();
+                }
+            }
+            if (centerStatusPillsRect == null)
+            {
+                Transform cp = toolbarSlot.Find("CenterStatusPills");
+                if (cp != null) centerStatusPillsRect = cp as RectTransform;
+            }
+
+            if (agentBuffBar == null)
+            {
+                agentBuffBar = StatusBuffBarView.CreateIn(toolbarSlot, "AgentBuffBar", statusBuffTooltip, TextAnchor.MiddleLeft, battleUISkin);
+                if (agentBuffBar != null)
+                {
+                    RectTransform rt = agentBuffBar.GetComponent<RectTransform>();
+                    rt.anchorMin = new Vector2(0f, 0.5f);
+                    rt.anchorMax = new Vector2(0f, 0.5f);
+                    rt.pivot = new Vector2(0f, 0.5f);
+                    rt.anchoredPosition = new Vector2(196f, 0f);
+                    rt.sizeDelta = new Vector2(288f, 32f);
+                    agentBuffBar.gameObject.SetActive(false);
+                }
+            }
+        }
+    }
+
+    private void ApplyBattleSpaceLayout(bool isBattle)
+    {
+        if (draftQueueBar != null)
+            draftQueueBar.SetVisible(isBattle);
+
+        // ChatCanvasSlot 底部：52px 草稿栏占 y: 6..58，DistanceTrackPanel 上移至 y: 64..166，完整保留 226px 手牌区
+        if (distanceTrackPanelRect != null)
+        {
+            distanceTrackPanelRect.anchoredPosition = isBattle ? new Vector2(0f, 64f) : new Vector2(0f, 10f);
+            distanceTrackPanelRect.sizeDelta = isBattle ? new Vector2(780f, 102f) : new Vector2(780f, 108f);
+        }
+        if (drawPileButtonRect != null)
+            drawPileButtonRect.anchoredPosition = isBattle ? new Vector2(24f, 91f) : new Vector2(24f, 36f);
+        if (rightPileButtonsRect != null)
+            rightPileButtonsRect.anchoredPosition = isBattle ? new Vector2(-24f, 69f) : new Vector2(-24f, 18f);
+
+        // ComposerToolbarSlot 水平防拥挤分配：
+        // Battle: LeftTools(20..186) | AgentBuffBar(196..484) | CenterStatusPills(494..1090) | RightActions(1108..1368)
+        if (leftToolsGroupRect != null)
+        {
+            leftToolsGroupRect.anchoredPosition = isBattle ? new Vector2(20f, 0f) : new Vector2(24f, 0f);
+            leftToolsGroupRect.sizeDelta = isBattle ? new Vector2(166f, 40f) : new Vector2(240f, 40f);
+        }
+        if (leftToolsGroupHlg != null)
+            leftToolsGroupHlg.spacing = isBattle ? 4f : 12f;
+
+        if (centerStatusPillsRect != null)
+            centerStatusPillsRect.anchoredPosition = isBattle ? new Vector2(96f, 0f) : new Vector2(-10f, 0f);
+    }
+
+    private Transform ResolveOverlayRoot()
+    {
+        Transform overlayRoot = transform.Find("PopupOverlayRoot");
+        if (overlayRoot == null && externalLinkPopup != null)
+            overlayRoot = externalLinkPopup.transform.parent;
+        return overlayRoot != null ? overlayRoot : transform;
+    }
+
+    #endregion
 
     #region 外部上下文顶栏胶囊、弹窗与轻提示（运行时自构建，兼容全场景）
 
@@ -950,18 +1209,19 @@ public class SessionHUDView : MonoBehaviour
             }
         }
 
-        // 2. 构建上下文挂载弹窗
+        // 2. 构建上下文挂载弹窗 & 多义语义解读浮卡
+        Transform overlayRoot = ResolveOverlayRoot();
         if (contextCluePopup == null)
         {
-            Transform overlayRoot = transform.Find("PopupOverlayRoot");
-            if (overlayRoot == null && externalLinkPopup != null)
-                overlayRoot = externalLinkPopup.transform.parent;
-            if (overlayRoot == null)
-                overlayRoot = transform;
-
-            contextCluePopup = ContextCluePopup.CreateUnder(overlayRoot);
+            contextCluePopup = ContextCluePopup.CreateUnder(overlayRoot, battleUISkin);
             if (contextCluePopup != null)
                 contextCluePopup.ApplyAndRestartRequested += HandleContextClueApplyAndRestart;
+        }
+        if (clueInterpretationModal == null)
+        {
+            clueInterpretationModal = ClueInterpretationModal.CreateUnder(overlayRoot, battleUISkin);
+            if (clueInterpretationModal != null)
+                clueInterpretationModal.InterpretationConfirmed += HandleInterpretationConfirmed;
         }
 
         // 3. 构建聊天气泡直接提取上下文时的轻量 HUD Toast

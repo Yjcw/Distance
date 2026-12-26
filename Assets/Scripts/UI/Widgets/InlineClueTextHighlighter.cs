@@ -455,18 +455,31 @@ public class InlineClueTextHighlighter : MonoBehaviour, IPointerMoveHandler, IPo
         if (hit < 0 || hit >= spans.Count) return;
 
         ParsedClueSpan sp = spans[hit];
+        ContextClueEntry entry = ContextClueRegistry.GetOrCreateFallback(
+            sp.ClueId, sp.DisplayText, defaultSourceLabel, defaultSourceLinkId);
+        if (entry == null) return;
+
+        // 含多义解读视角的线索：点击瞬间弹出「语义解读选择浮卡」让玩家当场定调
+        if (entry.HasInterpretations)
+        {
+            flashingSpanIndex = hit;
+            flashElapsed = 0f;
+            GameEventBus.Publish(new ContextClueInterpretationRequestedEvent(entry, defaultSourceLabel, defaultSourceLinkId));
+            return;
+        }
+
         bool isNew = ContextClueManager.Collect(
             sp.ClueId,
             sp.DisplayText,
             defaultSourceLabel,
             defaultSourceLinkId,
-            out ContextClueEntry entry);
+            out ContextClueEntry collectedEntry);
 
         flashingSpanIndex = hit;
         flashElapsed = 0f;
         RebuildRichText();
         RebuildOverlayGeometry();
 
-        onClueClickedCallback?.Invoke(entry, isNew);
+        onClueClickedCallback?.Invoke(collectedEntry, isNew);
     }
 }

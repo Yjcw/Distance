@@ -10,7 +10,8 @@
       "contactName": "Administrator",
       "initialMode": "StoryChat",
       "storyId": "story_s1_client_brief",
-      "markUnreadOnAppear": true
+      "markUnreadOnAppear": true,
+      "battleCaseId": ""
     },
     {
       "conversationId": "sys_memo",
@@ -25,7 +26,7 @@
     {
       "ruleName": "委托确认后：延迟弹出小林对话（先轻聊再原地切对战）",
       "triggerType": "OnStoryFlag",
-      "triggerConversationId": "client_chenguang",
+      "triggerConversationId": "guide_admin",
       "triggerFlag": "briefing_done",
       "triggerOnce": true,
       "delaySeconds": 0.9,
