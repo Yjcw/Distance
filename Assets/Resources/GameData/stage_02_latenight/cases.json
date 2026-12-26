@@ -5,30 +5,34 @@
       "caseTitle": "深夜来信 · 读懂牵挂",
       "contactName": "深夜来信 · 妈妈",
       "isTrainingStage": false,
-      "briefingText": "5 格心理距离轨道：妈妈的叹气会在远距离塞入「杂讯」，可用「读懂唠叨背后的爱」将其转化为强力破防！",
+      "briefingText": "10 轮内让心防和距离都归零，再发送真心。每轮 3 费，点牌排队，免费融合，弃 1 张花 1 费，下轮补至 5 张。",
       "openingPartnerMessage": "这么晚还没睡吗？今天降温了，突然想问问你最近过得好不好。",
       "maxDistance": 5,
       "minLockedDistance": 1,
       "initialDistance": 4,
-      "maxBarrier": 16,
+      "maxBarrier": 64,
       "maxStability": 15,
       "tokensPerTurn": 3,
-      "handDrawCount": 4,
+      "handDrawCount": 5,
       "maxContextTurns": 10,
       "starterMessages": [
-        { "messageId": "s2_mom_reassure", "count": 3 },
-        { "messageId": "s2_mom_change_topic", "count": 2 },
-        { "messageId": "s2_mom_empathy", "count": 2 },
-        { "messageId": "s2_mom_transform", "count": 1 },
-        { "messageId": "s2_mom_core_draft", "count": 1 }
+        {
+          "messageId": "s2_mom_express",
+          "count": 7
+        },
+        {
+          "messageId": "s2_mom_space",
+          "count": 6
+        }
       ],
       "extraMessageIds": [
-        "s2_mom_noise"
+        "s2_mom_confide",
+        "s2_mom_listen",
+        "s2_mom_empathy",
+        "s2_mom_core_draft"
       ],
-      "intentLoopIds": [
-        "s2_intent_silent_sigh",
-        "s2_intent_worry_burst"
-      ]
+      "intentLoopIds": [],
+      "battleTraits": []
     }
   ]
 }

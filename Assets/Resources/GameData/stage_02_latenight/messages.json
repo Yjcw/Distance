@@ -1,111 +1,224 @@
 {
   "messages": [
     {
-      "id": "s2_mom_reassure",
-      "displayName": "顺口报个平安",
-      "category": "Approach",
-      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Approach",
+      "id": "s2_mom_express",
+      "fusionRole": "Express",
+      "displayName": "表达",
+      "color": "Warm",
       "tokenCost": 1,
-      "effectSummary": "距离 2~4 最佳契合（心防 -3，稳定度 +2，拉近 1 格）；距离 5 仅拉近 1 格",
-      "playableZone": { "kind": "Any" },
-      "sweetSpotZone": { "kind": "AbsoluteRange", "valueA": 2, "valueB": 4 },
-      "backlashZone": { "kind": "None" },
-      "sweetSpotEffects": [
-        { "type": "ModifyBarrier", "amount": -3 },
-        { "type": "ModifyStability", "amount": 2 },
-        { "type": "ModifyDistance", "amount": -1 }
-      ],
-      "normalEffects": [
-        { "type": "ModifyBarrier", "amount": -1 },
-        { "type": "ModifyDistance", "amount": -1 }
-      ],
-      "backlashEffects": [],
+      "effectSummary": "靠近1 · 破防2，距离4～5时破防3",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Approach",
       "agentLines": [
-        "妈，我这周按时吃饭了，降温前也把厚外套翻出来了。",
-        "最近工作虽然忙了一点，但作息比之前规律多啦。"
+        "妈，我刚到家。",
+        "我今天有好好吃饭。",
+        "我也有点想你。",
+        "外套带着呢。",
+        "我正想给你打电话。",
+        "今天还挺顺利的。",
+        "我想和你说说最近的事。"
       ],
-      "partnerSweetReply": "那就好……你总是不爱照顾自己，我听着心里才踏实点。",
-      "partnerNormalReply": "嗯，自己多注意身体。",
-      "partnerBacklashReply": ""
+      "playableZone": {
+        "kind": "Any"
+      },
+      "sweetSpotZone": {
+        "kind": "AbsoluteRange",
+        "valueA": 4,
+        "valueB": 5
+      },
+      "normalEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -2
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": -1
+        }
+      ],
+      "sweetSpotEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -3
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": -1
+        }
+      ]
     },
     {
-      "id": "s2_mom_change_topic",
-      "displayName": "轻松转聊家常",
-      "category": "Retreat",
-      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Retreat",
+      "id": "s2_mom_space",
+      "fusionRole": "Space",
+      "displayName": "留白",
+      "color": "Cool",
       "tokenCost": 1,
-      "effectSummary": "全距离：退远 1 格，抽 2 条消息（顺滑躲避唠叨压力）",
-      "playableZone": { "kind": "Any" },
-      "sweetSpotZone": { "kind": "None" },
-      "backlashZone": { "kind": "None" },
-      "sweetSpotEffects": [],
-      "normalEffects": [
-        { "type": "ModifyDistance", "amount": 1 },
-        { "type": "DrawMessages", "amount": 2 }
-      ],
-      "backlashEffects": [],
+      "effectSummary": "退远1 · 破防3，距离1～2时破防4",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Retreat",
       "agentLines": [
-        "对了，家里阳台上那盆君子兰今年开花了没？",
-        "周末我给你们寄了点热茶，记得帮我尝尝喜不喜欢。"
+        "嗯，慢慢说。",
+        "还有呢？",
+        "我在。",
+        "不用急。",
+        "我听着呢。",
+        "你愿意接着说吗？",
+        "我们可以慢慢聊。"
       ],
-      "partnerSweetReply": "",
-      "partnerNormalReply": "开了两朵呢，回头白天拍照片发你看。",
-      "partnerBacklashReply": ""
+      "playableZone": {
+        "kind": "Any"
+      },
+      "sweetSpotZone": {
+        "kind": "AbsoluteRange",
+        "valueA": 1,
+        "valueB": 2
+      },
+      "normalEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -3
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": 1
+        }
+      ],
+      "sweetSpotEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -4
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": "s2_mom_confide",
+      "fusionRole": "Confide",
+      "displayName": "倾诉",
+      "color": "Insight",
+      "tokenCost": 2,
+      "effectSummary": "靠近2 · 破防4，距离3时破防7",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Resonate",
+      "agentLines": [
+        "其实我也想家，就是一直没好意思说。"
+      ],
+      "playableZone": {
+        "kind": "Any"
+      },
+      "sweetSpotZone": {
+        "kind": "AbsoluteRange",
+        "valueA": 3,
+        "valueB": 3
+      },
+      "normalEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -4
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": -2
+        }
+      ],
+      "sweetSpotEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -7
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": -2
+        }
+      ]
+    },
+    {
+      "id": "s2_mom_listen",
+      "fusionRole": "Listen",
+      "displayName": "倾听",
+      "color": "Insight",
+      "tokenCost": 2,
+      "effectSummary": "退远1 · 破防6，消耗1张余牌",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Retreat",
+      "agentLines": [
+        "我想先听你把话说完。"
+      ],
+      "playableZone": {
+        "kind": "Any"
+      },
+      "sweetSpotZone": {
+        "kind": "None"
+      },
+      "normalEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -6
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": 1
+        }
+      ],
+      "sweetSpotEffects": []
     },
     {
       "id": "s2_mom_empathy",
-      "displayName": "体谅她的牵挂",
-      "category": "Resonate",
-      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Resonate",
+      "fusionRole": "Empathy",
+      "displayName": "共情",
+      "color": "Insight",
       "tokenCost": 2,
-      "effectSummary": "距离 1~2 最佳契合（心防 -7，拉近 1 格）；距离 4~5 越界反噬（稳定度 -2）",
-      "playableZone": { "kind": "Any" },
-      "sweetSpotZone": { "kind": "AbsoluteRange", "valueA": 1, "valueB": 2 },
-      "backlashZone": { "kind": "FromFarEdge", "valueA": 2 },
-      "sweetSpotEffects": [
-        { "type": "ModifyBarrier", "amount": -7 },
-        { "type": "ModifyDistance", "amount": -1 }
-      ],
-      "normalEffects": [
-        { "type": "ModifyBarrier", "amount": -3 }
-      ],
-      "backlashEffects": [
-        { "type": "ModifyStability", "amount": -2 }
-      ],
+      "effectSummary": "破防5 · 自选靠近1、停留或退远1",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Transform",
       "agentLines": [
-        "我知道你半夜发消息不是想催我，是真担心我一个人撑着。"
+        "我知道你惦记我，夜里总睡不踏实。"
       ],
-      "partnerSweetReply": "……傻孩子，当妈的哪有不惦记的，我只是怕说多了你嫌我烦。",
-      "partnerNormalReply": "知道就好。",
-      "partnerBacklashReply": "你嘴上这么说，平时连电话都懒得打回来。"
+      "playableZone": {
+        "kind": "Any"
+      },
+      "sweetSpotZone": {
+        "kind": "None"
+      },
+      "normalEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -5
+        }
+      ],
+      "sweetSpotEffects": []
     },
     {
-      "id": "s2_mom_transform",
-      "displayName": "读懂唠叨背后的爱",
-      "category": "Transform",
-      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Transform",
-      "tokenCost": 1,
-      "effectSummary": "消耗手中全部杂讯（每条心防 -4、拉近 1 格）；无杂讯时保底心防 -2",
-      "playableZone": { "kind": "Any" },
-      "sweetSpotZone": { "kind": "Any" },
-      "backlashZone": { "kind": "None" },
+      "id": "s2_mom_core_draft",
+      "displayName": "未发送的真心 · 给妈妈",
+      "category": "CoreDraft",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_CoreDraft",
+      "tokenCost": 0,
+      "effectSummary": "双零后单独发送，不占轮数",
+      "playableZone": {
+        "kind": "ZeroOnly"
+      },
+      "sweetSpotZone": {
+        "kind": "ZeroOnly"
+      },
+      "backlashZone": {
+        "kind": "None"
+      },
       "sweetSpotEffects": [
         {
-          "type": "ConsumeHandByCategory",
-          "targetCategory": "Noise",
-          "amount": -4,
-          "secondaryAmount": -1,
-          "fallbackAmount": -2
+          "type": "TriggerSessionComplete"
         }
       ],
       "normalEffects": [],
       "backlashEffects": [],
+      "requiresZeroBarrier": true,
+      "autoRetrieveWhenReady": false,
       "agentLines": [
-        "你每次嘴上说“算了不管你”，其实都是怕给我添麻烦吧。"
+        "妈，我一直都很感激你的牵挂，以后有空我会常给你打电话，你也要照顾好自己。"
       ],
-      "partnerSweetReply": "被你听出来了……妈只是不知道怎么表达才不让你有压力。",
+      "partnerSweetReply": "好，好……听到你这么说，妈妈就彻底放心了。",
       "partnerNormalReply": "",
-      "partnerBacklashReply": ""
+      "partnerBacklashReply": "",
+      "color": "Rose",
+      "fusionRole": "Truth"
     },
     {
       "id": "s2_mom_noise",
@@ -114,9 +227,15 @@
       "iconResourcePath": "UI/MessageIcons/Icon_Msg_Noise",
       "tokenCost": 1,
       "effectSummary": "情绪杂讯：消耗 1 Token 清除移出本局，或留待「语义转化」卡一键转化破防",
-      "playableZone": { "kind": "Any" },
-      "sweetSpotZone": { "kind": "None" },
-      "backlashZone": { "kind": "None" },
+      "playableZone": {
+        "kind": "Any"
+      },
+      "sweetSpotZone": {
+        "kind": "None"
+      },
+      "backlashZone": {
+        "kind": "None"
+      },
       "sweetSpotEffects": [],
       "normalEffects": [],
       "backlashEffects": [],
@@ -126,30 +245,6 @@
       ],
       "partnerSweetReply": "",
       "partnerNormalReply": "（你咽下了敷衍的话，对话没有进一步僵化）",
-      "partnerBacklashReply": ""
-    },
-    {
-      "id": "s2_mom_core_draft",
-      "displayName": "未发送的真心 · 给妈妈",
-      "category": "CoreDraft",
-      "iconResourcePath": "UI/MessageIcons/Icon_Msg_CoreDraft",
-      "tokenCost": 0,
-      "effectSummary": "0 Token · 心防归零且进入距离 0 时自动上手，发出即达成理解",
-      "playableZone": { "kind": "ZeroOnly" },
-      "sweetSpotZone": { "kind": "ZeroOnly" },
-      "backlashZone": { "kind": "None" },
-      "sweetSpotEffects": [
-        { "type": "TriggerSessionComplete" }
-      ],
-      "normalEffects": [],
-      "backlashEffects": [],
-      "requiresZeroBarrier": true,
-      "autoRetrieveWhenReady": true,
-      "agentLines": [
-        "妈，我一直都很感激你的牵挂，以后有空我会常给你打电话，你也要照顾好自己。"
-      ],
-      "partnerSweetReply": "好，好……听到你这么说，妈妈就彻底放心了。",
-      "partnerNormalReply": "",
       "partnerBacklashReply": ""
     }
   ]

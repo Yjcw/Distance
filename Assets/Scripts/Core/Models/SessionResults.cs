@@ -15,6 +15,7 @@ public sealed class MessagePreview
 public sealed class DraftSlotPreview
 {
     public int QueueSlotIndex { get; set; }
+    public int From, To;
     public int HandIndex { get; set; }
     public MessageInstance Message { get; set; }
     public int PacketIndex { get; set; }
@@ -70,7 +71,10 @@ public sealed class DraftQueuePreview
     public List<int> SkippedDangerTiles { get; } = new List<int>();
     public List<string> TriggeredTraitNotices { get; } = new List<string>();
 
-    public bool CanCommit => Slots.Count > 0 && !HasTokenDeficit && !HasLockedCard;
+    public int DropCount;
+    public bool NeedsConsumption;
+    public string PlanError;
+    public bool CanCommit => (Slots.Count > 0 || DropCount > 0) && string.IsNullOrEmpty(PlanError) && !HasTokenDeficit && !HasLockedCard;
 }
 
 /// <summary>队列正式发送时单条气泡的结算明细</summary>

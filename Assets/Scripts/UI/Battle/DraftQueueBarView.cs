@@ -39,6 +39,7 @@ public class DraftQueueBarView : MonoBehaviour
     public void Initialize(BattleUISkinSetSO skinSet)
     {
         skin = skinSet;
+        emptyHintText.text = "点牌排入草稿，再点撤回 · 左右箭头调序 · ★ 最佳契合";
         slots = new UIPool<DraftSlotView>(slotPrefab, chipsContainer,
             onCreated: slot => slot.Initialize(HandleSlotAction), preserveChildren: true);
         groups = new UIPool<DraftMergeGroupView>(groupPrefab, chipsContainer, preserveChildren: true);

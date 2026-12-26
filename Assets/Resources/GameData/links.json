@@ -27,14 +27,17 @@
         {
           "authorName": "阿哲",
           "timeText": "2033-05-19 23:58",
-          "content": "抱抱你，大家都是太熟了反而忘了先安抚情绪。等气消了好好聊聊，他肯定也不是故意的。"
-        },
-        {
-          "authorName": "小林",
-          "timeText": "2033-05-20 00:12",
-          "content": "嗯……[[clue:clue_xiaolin_wants_step|其实我也在等一个台阶，只是怕他又一上来跟我讲大道理]]。",
-          "likeCount": 6,
-          "isAuthor": true
+          "content": "抱抱你，大家都是太熟了反而忘了先安抚情绪。等气消了好好聊聊，他肯定也不是故意的。",
+          "replies": [
+            {
+              "authorName": "小林",
+              "replyToAuthor": "阿哲",
+              "timeText": "2033-05-20 00:12",
+              "content": "嗯……[[clue:clue_xiaolin_wants_step|其实我也在等一个台阶，只是怕他又一上来跟我讲大道理]]。",
+              "likeCount": 6,
+              "isAuthor": true
+            }
+          ]
         }
       ]
     },
@@ -60,7 +63,7 @@
       ],
       "imageResourcePath": "",
       "likeCount": 612,
-      "commentCount": 3,
+      "commentCount": 5,
       "repostCount": 284,
       "comments": [
         {
@@ -73,7 +76,23 @@
           "authorName": "赛博冤种99号",
           "timeText": "2033-05-20 20:12 · 滨江",
           "content": "笑不活了，哥们花 888 买的中环大屏 10 秒全息告白弹幕，刚亮出“我爱”两个字就被一道雷劈成雪花屏了……这算不算老天爷帮我省了次社死？",
-          "likeCount": 418
+          "likeCount": 418,
+          "replies": [
+            {
+              "authorName": "中环路过群众",
+              "replyToAuthor": "",
+              "timeText": "2033-05-20 20:19 · 中环",
+              "content": "刚在地铁口抬头看见了！我还以为大屏中病毒了哈哈哈，兄弟你这 888 买了个全城喜剧效果。",
+              "likeCount": 89
+            },
+            {
+              "authorName": "赛博冤种99号",
+              "replyToAuthor": "中环路过群众",
+              "timeText": "2033-05-20 20:24 · 滨江",
+              "content": "别说了，公司群里已经有人截到图做成表情包了，今晚准备连夜换城市生活。",
+              "likeCount": 54
+            }
+          ]
         },
         {
           "authorName": "一碗热汤面",
@@ -105,13 +124,22 @@
       ],
       "imageResourcePath": "",
       "likeCount": 892,
-      "commentCount": 2,
+      "commentCount": 3,
       "repostCount": 415,
       "comments": [
         {
           "authorName": "北巷咖啡师",
           "timeText": "2033-05-19 21:04",
-          "content": "太真实了。有时候讲大道理的不是敌人，恰恰是最急着帮我们的人，但情绪上头时真的听不进去。"
+          "content": "太真实了。有时候讲大道理的不是敌人，恰恰是最急着帮我们的人，但情绪上头时真的听不进去。",
+          "replies": [
+            {
+              "authorName": "加班到怀疑人生",
+              "replyToAuthor": "",
+              "timeText": "2033-05-19 21:38",
+              "content": "太有画面感了，每次跟家里说好累，第一句永远是“谁让你平时不早睡”，话到嘴边直接咽回去了。",
+              "likeCount": 37
+            }
+          ]
         },
         {
           "authorName": "南木",
@@ -147,20 +175,23 @@
         {
           "authorName": "2F · 路过的橘猫",
           "timeText": "2033-05-19 22:31",
-          "content": "[[clue:clue_forum_step_down|别复盘那天谁对谁错！直接借个日常小事递台阶]]，或者坦白说“那天我太累了语气不好，但我其实只是想找你诉苦”。真朋友都会接住的。"
+          "content": "[[clue:clue_forum_step_down|别复盘那天谁对谁错！直接借个日常小事递台阶]]，或者坦白说“那天我太累了语气不好，但我其实只是想找你诉苦”。真朋友都会接住的。",
+          "replies": [
+            {
+              "authorName": "匿名雨伞",
+              "replyToAuthor": "路过的橘猫",
+              "timeText": "2033-05-20 00:08",
+              "content": "谢谢 2 楼……看了大家的建议心里顺气多了，我打算今晚先试着自然聊两句看看。",
+              "likeCount": 11,
+              "isAuthor": true
+            }
+          ]
         },
         {
           "authorName": "5F · 慢慢来",
           "timeText": "2033-05-19 23:05",
           "content": "先确认对方现在情绪平复了没，不要一口气发小作文，留点呼吸的空间反而更容易聊下去。",
           "likeCount": 19
-        },
-        {
-          "authorName": "匿名雨伞",
-          "timeText": "2033-05-20 00:08",
-          "content": "谢谢楼上几位……看了大家的建议心里顺气多了，我打算今晚先试着自然聊两句看看。",
-          "likeCount": 11,
-          "isAuthor": true
         }
       ]
     },
@@ -186,13 +217,23 @@
       ],
       "imageResourcePath": "",
       "likeCount": 215,
-      "commentCount": 1,
+      "commentCount": 2,
       "repostCount": 79,
       "comments": [
         {
           "authorName": "林间听风",
           "timeText": "2033-05-17",
-          "content": "“先被听见，再被说服”——这句话真的应该贴在每个聊天输入框旁边。"
+          "content": "“先被听见，再被说服”——这句话真的应该贴在每个聊天输入框旁边。",
+          "replies": [
+            {
+              "authorName": "周明远",
+              "replyToAuthor": "",
+              "timeText": "2033-05-17",
+              "content": "概括得比我正文还准，希望这句话能帮到正在犹豫要不要发消息的人。",
+              "likeCount": 42,
+              "isAuthor": true
+            }
+          ]
         }
       ]
     },
@@ -244,19 +285,160 @@
       ],
       "imageResourcePath": "",
       "likeCount": 12,
-      "commentCount": 1,
+      "commentCount": 16,
       "repostCount": 23,
       "comments": [
         {
           "authorName": "北城不喝冰美式",
           "timeText": "2033-05-13 10:28",
           "content": "刚下载试了下，帮我回甲方和同事消息确实丝滑，语气客气得挑不出毛病，社恐狂喜！先给个观望好评。",
-          "likeCount": 2,
+          "likeCount": 12,
           "isAuthor": false,
-          "avatarPath": ""
+          "avatarPath": "",
+          "replies": [
+            {
+              "authorName": "路过的热心市民",
+              "replyToAuthor": "",
+              "timeText": "2033-05-19 21:14",
+              "content": "兄弟一周过去了，你现在还活着吗，还是已经用它把对象聊成甲方了？",
+              "likeCount": 218,
+              "isAuthor": false,
+              "avatarPath": ""
+            },
+            {
+              "authorName": "北城不喝冰美式",
+              "replyToAuthor": "路过的热心市民",
+              "timeText": "2033-05-20 00:42",
+              "content": "别问了，已卸载。回甲方是真丝滑，顺手帮我把暧昧对象也回成甲方了，人家让我“保持联系，后续再议”。",
+              "likeCount": 409,
+              "isAuthor": false,
+              "avatarPath": ""
+            }
+          ]
+        },
+        {
+          "authorName": "宇宙无敌超级暴龙兽",
+          "timeText": "2033-05-13 11:05",
+          "content": "Agent替代人类的都来了",
+          "likeCount": 366,
+          "isAuthor": false,
+          "avatarPath": "",
+          "replies": [
+            {
+              "authorName": "炎头队长",
+              "replyToAuthor": "",
+              "timeText": "2033-05-19 19:08",
+              "content": "你这双眼睛到底看到了多远",
+              "likeCount": 102,
+              "isAuthor": false,
+              "avatarPath": ""
+            }
+          ]
+        },
+        {
+          "authorName": "今天也在中环淋雨",
+          "timeText": "2033-05-16 21:40",
+          "content": "说好的“冒犯率降至 0.01%”，我提前试水发了句“这周末想单独见你”，它直接拦下来改成“近期天气多变，祝您周末日程顺遂”。谢谢你啊心距，冒犯率确实降到零了，心动率也归零了。",
+          "likeCount": 287,
+          "isAuthor": false,
+          "avatarPath": "",
+          "replies": [
+            {
+              "authorName": "心距官方客服 · 小距",
+              "replyToAuthor": "",
+              "timeText": "2033-05-16 21:44",
+              "content": "您好！非常理解您的心情，心距 1.0 默认启用最高等级情绪安全护栏，为您规避潜在越界风险，祝您 520 沟通愉快~",
+              "likeCount": 1,
+              "isAuthor": false,
+              "avatarPath": ""
+            },
+            {
+              "authorName": "今天也在中环淋雨",
+              "replyToAuthor": "心距官方客服 · 小距",
+              "timeText": "2033-05-16 21:46",
+              "content": "你们客服是不是也挂着 1.0 啊？怎么连挨骂都一股礼貌的尸斑味。",
+              "likeCount": 356,
+              "isAuthor": false,
+              "avatarPath": ""
+            }
+          ]
+        },
+        {
+          "authorName": "π",
+          "timeText": "2033-05-17 10:42",
+          "content": "感觉不如青*之恋",
+          "likeCount": 314,
+          "isAuthor": false,
+          "avatarPath": "",
+          "replies": []
+        },
+        {
+          "authorName": "电锯甜心不加班",
+          "timeText": "2033-05-18 14:22",
+          "content": "“对话冲突率下降 87%”——笑死，因为聊三句对面就不想理你了，单方面已读不回当然零冲突啦！这算法怕不是拿病危通知书练出来的，每一句都透着“节哀顺变”的克制。",
+          "likeCount": 492,
+          "isAuthor": false,
+          "avatarPath": "",
+          "replies": [
+            {
+              "authorName": "东港摸鱼王",
+              "replyToAuthor": "",
+              "timeText": "2033-05-18 15:09",
+              "content": "还有 13% 的冲突是用户气得顺着网线去骂客服了",
+              "likeCount": 134,
+              "isAuthor": false,
+              "avatarPath": ""
+            }
+          ]
+        },
+        {
+          "authorName": "月卡退款什么时候到账",
+          "timeText": "2033-05-19 23:55",
+          "content": "冲着地铁全息屏广告充的 520 会员，结果它把我的每一句真心话都标红拦截，只肯放行“注意保暖”“早点休息”。2033 年了，花钱买个 AI 替我把想爱的人推到安全距离外，我是什么新型赛博大冤种？",
+          "likeCount": 615,
+          "isAuthor": false,
+          "avatarPath": "",
+          "replies": []
+        },
+        {
+          "authorName": "respect",
+          "timeText": "2033-05-20 9:33",
+          "content": "人机",
+          "likeCount": 0,
+          "isAuthor": false,
+          "avatarPath": "",
+          "replies": []
+        },
+        {
+          "authorName": "信号塔上的猫",
+          "timeText": "2033-05-20 12:18",
+          "content": "把试探交给算法，把体面留给自己，把人留给别人。",
+          "likeCount": 521,
+          "isAuthor": false,
+          "avatarPath": "",
+          "replies": [
+            {
+              "authorName": "阿K",
+              "replyToAuthor": "",
+              "timeText": "2033-05-20 13:04",
+              "content": "什么精准三连，建议直接印在他们公司楼下全息大屏上",
+              "likeCount": 189,
+              "isAuthor": false,
+              "avatarPath": ""
+            }
+          ]
+        },
+        {
+          "authorName": "末班轻轨",
+          "timeText": "2033-05-20 18:45",
+          "content": "卸载前看了眼拦截日志，整整七天里，所有带“想你”“怕失去”“对不起”的草稿全被标成了高风险。原来在算法眼里，爱一个人本身就是最危险的违规操作。",
+          "likeCount": 742,
+          "isAuthor": false,
+          "avatarPath": "",
+          "replies": []
         }
       ],
-      "dislikeCount": 0
+      "dislikeCount": 1894
     },
     {
       "id": "forum_distance_backlash",
@@ -279,7 +461,7 @@
       ],
       "imageResourcePath": "",
       "likeCount": 1842,
-      "commentCount": 5,
+      "commentCount": 6,
       "repostCount": 964,
       "comments": [
         {
@@ -298,14 +480,24 @@
           "authorName": "14F · 心距官方客服 · 小距",
           "timeText": "2033-05-20 00:05 · 官方认证",
           "content": "您好！非常抱歉给您带来不便。心距 1.0 默认开启最高等级情绪安全护栏，旨在为您过滤潜在冒犯风险，守护体面边界。您的反馈已记录，祝您 520 沟通愉快~",
-          "likeCount": 3
-        },
-        {
-          "authorName": "15F · 半杯冰拿铁",
-          "timeText": "2033-05-20 00:11 · 东港",
-          "content": "楼上连道歉都一股预制菜味儿，算了，骂你们我都怕被护栏拦截。",
-          "likeCount": 341,
-          "isAuthor": true
+          "likeCount": 3,
+          "replies": [
+            {
+              "authorName": "半杯冰拿铁",
+              "replyToAuthor": "心距官方客服 · 小距",
+              "timeText": "2033-05-20 00:11 · 东港",
+              "content": "连道歉都一股预制菜味儿，算了，骂你们我都怕被护栏拦截。",
+              "likeCount": 341,
+              "isAuthor": true
+            },
+            {
+              "authorName": "吃瓜群众007",
+              "replyToAuthor": "半杯冰拿铁",
+              "timeText": "2033-05-20 00:18 · 中环",
+              "content": "哈哈哈哈楼主要是开着心距 1.0 回复客服，估计直接被改写成“感谢贵司的耐心说明，祝工作顺利”。",
+              "likeCount": 196
+            }
+          ]
         },
         {
           "authorName": "38F · 旧站台",
@@ -336,14 +528,24 @@
       ],
       "imageResourcePath": "",
       "likeCount": 476,
-      "commentCount": 2,
+      "commentCount": 3,
       "repostCount": 189,
       "comments": [
         {
           "authorName": "阿哲",
           "timeText": "2033-05-20 20:51 · 东港",
           "content": "哈哈哈哈哈“备选括号忘删”太真实了！我刚才也收到一条“（此处可替换为对方昵称），今天下雨记得带伞”，当场笑出声又有点想叹气。",
-          "likeCount": 93
+          "likeCount": 93,
+          "replies": [
+            {
+              "authorName": "苏打不加冰",
+              "replyToAuthor": "阿哲",
+              "timeText": "2033-05-20 20:56 · 东港",
+              "content": "救命，一模一样的话术我也收到了一条，甚至连标点都没改……",
+              "likeCount": 31,
+              "isAuthor": true
+            }
+          ]
         },
         {
           "authorName": "南木",

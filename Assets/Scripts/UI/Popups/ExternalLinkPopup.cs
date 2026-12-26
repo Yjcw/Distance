@@ -817,9 +817,10 @@ public class ExternalLinkPopup : MonoBehaviour
         }
 
         // 3. Comment count button
+        int totalComments = currentEntry.CountAllComments();
         int comments = currentEntry.commentCount > 0
-            ? currentEntry.commentCount
-            : (currentEntry.comments != null ? currentEntry.comments.Length : 0);
+            ? Mathf.Max(currentEntry.commentCount, totalComments)
+            : totalComments;
         if (commentButton != null)
             commentButton.gameObject.SetActive(comments > 0 || currentTheme.Category != ExternalLinkCategory.Notice);
         if (commentCountText != null)
@@ -1109,8 +1110,15 @@ public class ExternalLinkPopup : MonoBehaviour
         {
             for (int i = 0; i < entry.comments.Length; i++)
             {
-                if (entry.comments[i] != null)
-                    comments.Acquire(used++).Bind(entry, i, currentTheme);
+                ExternalLinkComment parent = entry.comments[i];
+                if (parent == null) continue;
+                comments.Acquire(used++).Bind(entry, i, currentTheme);
+                if (parent.replies == null) continue;
+                for (int r = 0; r < parent.replies.Length; r++)
+                {
+                    if (parent.replies[r] != null)
+                        comments.Acquire(used++).BindReply(entry, i, r, parent, currentTheme);
+                }
             }
         }
         comments?.ReleaseRest(used);

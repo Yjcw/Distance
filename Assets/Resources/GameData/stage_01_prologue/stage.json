@@ -9,7 +9,7 @@
       "conversationId": "guide_admin",
       "contactName": "Administrator",
       "initialMode": "StoryChat",
-      "storyId": "story_s1_client_brief",
+      "storyId": "story_stage_01_prologue_1",
       "markUnreadOnAppear": true,
       "battleCaseId": ""
     },

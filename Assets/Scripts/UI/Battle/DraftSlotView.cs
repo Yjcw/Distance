@@ -35,7 +35,11 @@ public sealed class DraftSlotView : MonoBehaviour
         string costStr = data.tokenCost == 0 && slot.TokenDeltaAfterCard > 0
             ? $"+{slot.TokenDeltaAfterCard}T"
             : $"{data.tokenCost}T";
-        label.text = $"{shortName} · {costStr}";
+        label.text = data.fusionRole == FusionRole.None ? $"{shortName} · {costStr}" :
+            $"{shortName} {slot.From}→{slot.To}{(slot.FitState == DistanceFitState.SweetSpot ? "★" : "")}";
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 10;
+        label.resizeTextMaxSize = 14;
         label.color = error ? red : new Color(0.118f, 0.161f, 0.231f);
         alert.gameObject.SetActive(error);
         if (error) alertText.text = slot.HasTokenDeficit ? $"缺{slot.DeficitAmount}T" : "未解锁";

@@ -34,6 +34,8 @@ public class StoryDialogueNode
     public List<StoryReplyOption> replyOptions = new List<StoryReplyOption>();
     [Tooltip("进入该节点时自动广播给章节导演的标记（可选）")]
     public string onEnterFlag;
+    [Tooltip("本节点对话结束时自动广播给章节导演的标记（有回复选项=玩家发出任意回复时触发；无选项=对方说完最后一句时触发）")]
+    public string onExitFlag;
     [Tooltip("当本节点无回复选项时，切入只读态的提示语")]
     public string readOnlyHintWhenNoOptions = "本段对话已告一段落 · 仅可回顾历史记录";
 }

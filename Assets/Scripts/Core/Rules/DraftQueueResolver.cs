@@ -40,6 +40,7 @@ public static class DraftQueueResolver
     /// <summary>无副作用模拟整条待发草稿队列的合并分组、动态费用、路径避雷与最终落点</summary>
     public static DraftQueuePreview SimulateQueue(SessionContext ctx, IReadOnlyList<int> handIndices)
     {
+        if (ctx != null && ctx.UsesFusion) return FusionTurn.Preview(ctx, handIndices, null, null);
         DraftQueuePreview preview = new DraftQueuePreview();
         if (ctx == null || ctx.CaseConfig == null) return preview;
 
@@ -377,6 +378,8 @@ public static class DraftQueueResolver
     /// <summary>正式执行整条草稿队列：严格复用 SimulateQueue 规则逐包结算并写回 SessionContext</summary>
     public static DraftQueueCommitResult ExecuteQueue(SessionContext ctx, IReadOnlyList<int> handIndices)
     {
+        if (ctx != null && ctx.UsesFusion)
+            return new DraftQueueCommitResult { FailureReason = "请通过状态机提交本轮计划" };
         DraftQueueCommitResult result = new DraftQueueCommitResult();
         if (ctx == null || ctx.CaseConfig == null)
         {
@@ -786,7 +789,7 @@ public static class DraftQueueResolver
 
     public static bool ShouldMergeAdjacent(MessageSO left, MessageSO right, bool disableAutoMerge, bool absorbGray)
     {
-        if (left == null || right == null || disableAutoMerge) return false;
+        if (left == null || right == null || left.fusionRole != FusionRole.None || right.fusionRole != FusionRole.None || disableAutoMerge) return false;
 
         // 桥接卡无视颜色强连左右
         if (left.sequenceRole == CardSequenceRole.Bridge || right.sequenceRole == CardSequenceRole.Bridge)

@@ -57,6 +57,7 @@ public static class GameDataLoader
         public string baseMessageId;
         public string displayName;
         public string color;
+        public string fusionRole;
         public string sequenceRole;
         public string category;
         public int tokenCost = -1;
@@ -168,6 +169,7 @@ public static class GameDataLoader
         public string[] partnerLines;
         public StoryReplyDto[] replyOptions;
         public string onEnterFlag;
+        public string onExitFlag;
         public string readOnlyHintWhenNoOptions;
     }
 
@@ -377,6 +379,7 @@ public static class GameDataLoader
         MessageSO so = ScriptableObject.CreateInstance<MessageSO>();
         so.name = dto.id;
         so.id = dto.id;
+        so.fusionRole = ParseEnum(dto.fusionRole, baseSo != null ? baseSo.fusionRole : FusionRole.None);
 
         if (baseSo != null)
         {
@@ -586,6 +589,7 @@ public static class GameDataLoader
                     nodeId = nd.nodeId,
                     partnerLines = nd.partnerLines,
                     onEnterFlag = nd.onEnterFlag,
+                    onExitFlag = nd.onExitFlag,
                     readOnlyHintWhenNoOptions = nd.readOnlyHintWhenNoOptions,
                     replyOptions = new List<StoryReplyOption>()
                 };

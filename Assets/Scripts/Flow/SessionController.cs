@@ -67,6 +67,7 @@ public class SessionController : MonoBehaviour
         hudView.StoryReplyClicked += HandleStoryReplyClicked;
         hudView.SendClicked += HandleSendClicked;
         hudView.EndTurnClicked += HandleEndTurnClicked;
+        hudView.PlanAction += HandlePlanAction;
         hudView.RestartClicked += RestartSession;
         hudView.EndOverlayContinueClicked += HandleEndOverlayContinue;
         hudView.PileViewRequested += HandlePileViewRequested;
@@ -93,6 +94,7 @@ public class SessionController : MonoBehaviour
         hudView.StoryReplyClicked -= HandleStoryReplyClicked;
         hudView.SendClicked -= HandleSendClicked;
         hudView.EndTurnClicked -= HandleEndTurnClicked;
+        hudView.PlanAction -= HandlePlanAction;
         hudView.RestartClicked -= RestartSession;
         hudView.EndOverlayContinueClicked -= HandleEndOverlayContinue;
         hudView.PileViewRequested -= HandlePileViewRequested;
@@ -135,6 +137,13 @@ public class SessionController : MonoBehaviour
             return;
         }
 
+#if UNITY_EDITOR
+        if (kb.f8Key.wasPressedThisFrame && !IsPartnerTyping)
+        {
+            OpenTraining();
+            return;
+        }
+#endif
         if (ActiveConversation == null) return;
 
         if (kb.f9Key.wasPressedThisFrame && ActiveConversation.Mode == ConversationMode.Battle)
@@ -182,7 +191,7 @@ public class SessionController : MonoBehaviour
 
     public ConversationRecord RegisterStageConversation(StageConversationEntry entry, bool insertAtTop, bool animatePopIn)
     {
-        ConversationRecord rec = manager.RegisterStageEntry(entry, insertAtTop, out string enterFlag, out bool isNew);
+        ConversationRecord rec = manager.RegisterStageEntry(entry, insertAtTop, out string enterFlag, out string exitFlag, out bool isNew);
         if (rec == null) return null;
 
         if (hudView != null)
@@ -196,8 +205,7 @@ public class SessionController : MonoBehaviour
         if (isNew && animatePopIn)
             GameEventBus.Publish(new IncomingMessageEvent(rec.ConversationId, isNewConversation: true, isCurrentlyOpen: false));
 
-        if (!string.IsNullOrWhiteSpace(enterFlag))
-            GameEventBus.Publish(new StoryFlagEvent(rec.ConversationId, enterFlag));
+        PublishDistinctStoryFlags(rec.ConversationId, enterFlag, exitFlag);
 
         return rec;
     }
@@ -252,7 +260,7 @@ public class SessionController : MonoBehaviour
             FlushAndCancelTyping();
 
         ConversationRecord rec = manager.SetMode(
-            conversationId, targetMode, storyDialogue, battleCase, readOnlyHint, optionalMessage, out string enterFlag);
+            conversationId, targetMode, storyDialogue, battleCase, readOnlyHint, optionalMessage, out string enterFlag, out string exitFlag);
         if (rec == null) return;
 
         if (ActiveConversation == rec)
@@ -273,8 +281,7 @@ public class SessionController : MonoBehaviour
                 newlyPoppedConversationId: !string.IsNullOrWhiteSpace(optionalMessage) ? rec.ConversationId : null);
         }
 
-        if (!string.IsNullOrWhiteSpace(enterFlag))
-            GameEventBus.Publish(new StoryFlagEvent(rec.ConversationId, enterFlag));
+        PublishDistinctStoryFlags(rec.ConversationId, enterFlag, exitFlag);
     }
 
     #endregion
@@ -350,13 +357,33 @@ public class SessionController : MonoBehaviour
         PushIncomingMessage(target.ConversationId, target.DisplayName, line);
     }
 
+#if UNITY_EDITOR
+    [ContextMenu("调试：基础训练（F8）")]
+    public void OpenTraining()
+    {
+        if (!Application.isPlaying) return;
+        var campaign = FindFirstObjectByType<ChapterFlowController>()?.LoadedCampaign;
+        if (campaign == null || !campaign.Cases.TryGetValue("case_teach", out var training)) return;
+        if (manager.Find(training.caseId) == null)
+            manager.ReceiveBattleCase(training, null, false, out _);
+        SelectConversation(training.caseId);
+    }
+#endif
+
     private void HandleEscapeKey()
     {
         if (hudView != null && hudView.IsInterpretationModalVisible) { hudView.HideInterpretationModal(); return; }
         if (hudView != null && hudView.IsContextCluePopupVisible) { hudView.HideContextCluePopup(); return; }
         if (hudView != null && hudView.IsExternalLinkPopupVisible) { hudView.HideExternalLinkPopup(); return; }
         if (hudView != null && hudView.IsPilePopupVisible) { hudView.HidePilePopup(); return; }
-        if (draftQueueHandIndices.Count > 0) { HandleDraftQueueCleared(); return; }
+        if (planMode != PlanMode.Queue)
+        {
+            materials.Clear();
+            planMode = PlanMode.Queue;
+            RefreshDraftQueueAndHand();
+            return;
+        }
+        if (draftQueueHandIndices.Count > 0 || drops.Count > 0) { HandleDraftQueueCleared(); return; }
         if (selectedStoryReplyIndex >= 0) { SelectStoryReply(-1); return; }
         if (ActiveConversation != null) DeselectConversation();
     }
@@ -421,7 +448,8 @@ public class SessionController : MonoBehaviour
     {
         if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
         {
-            if (draftQueueHandIndices.Count > 0) HandleSendClicked();
+            if (planMode == PlanMode.Fuse) HandlePlanAction(0);
+            else if (draftQueueHandIndices.Count > 0 || drops.Count > 0 || StateMachine.Context.ReadyForTruth) HandleSendClicked();
             return;
         }
         if (kb.backspaceKey.wasPressedThisFrame)
@@ -467,6 +495,151 @@ public class SessionController : MonoBehaviour
         RefreshPreviewFromInteraction();
     }
 
+    private enum PlanMode { Queue = -1, Fuse, Drop, Consume }
+    private PlanMode planMode = PlanMode.Queue;
+    private readonly List<int> materials = new List<int>(2);
+    private readonly List<int> drops = new List<int>(3);
+    private int? consumeIndex;
+
+    private DraftQueuePreview PreviewPlan(IReadOnlyList<int> queue)
+    {
+        var ctx = StateMachine.Context;
+        return ctx.UsesFusion ? FusionTurn.Preview(ctx, queue, drops, consumeIndex) : StateMachine.PreviewDraftQueue(queue);
+    }
+
+    private bool Queued(FusionRole role)
+    {
+        var hand = StateMachine.Context.Hand;
+        return draftQueueHandIndices.Exists(i => hand[i].Data.fusionRole == role);
+    }
+
+    private void HandlePlanAction(int index)
+    {
+        if (IsPartnerTyping || ActiveConversation?.Mode != ConversationMode.Battle ||
+            StateMachine.CurrentPhase != SessionPhase.AgentTurn || !StateMachine.Context.CanPlan) return;
+        var ctx = StateMachine.Context;
+        if (index == 3)
+        {
+            ctx.EmpathyStep = ctx.EmpathyStep == 0 ? -1 : ctx.EmpathyStep == -1 ? 1 : 0;
+        }
+        else
+        {
+            if (index == 0 && planMode == PlanMode.Fuse && materials.Count == 2)
+            {
+                int removed = Math.Max(materials[0], materials[1]);
+                if (!ctx.TryFuse(materials[0], materials[1])) return;
+                // No queued or marked card can be a material. Only the higher index disappears.
+                void Shift(List<int> indices)
+                {
+                    for (int i = 0; i < indices.Count; i++)
+                        if (indices[i] > removed) indices[i]--;
+                }
+                Shift(draftQueueHandIndices);
+                Shift(drops);
+                if (consumeIndex > removed) consumeIndex--;
+                hoveredHandIndex = -1;
+            }
+            materials.Clear();
+            planMode = (int)planMode == index ? PlanMode.Queue : (PlanMode)index;
+        }
+        RefreshDraftQueueAndHand();
+    }
+
+    private bool PickPlanCard(int i)
+    {
+        var ctx = StateMachine.Context;
+        if (!ctx.CanPlan) return true;
+        if (draftQueueHandIndices.Contains(i) && planMode == PlanMode.Queue) return false;
+        if (materials.Remove(i) || drops.Remove(i)) { RefreshDraftQueueAndHand(); return true; }
+        if (consumeIndex == i) { consumeIndex = null; RefreshDraftQueueAndHand(); return true; }
+        if (draftQueueHandIndices.Contains(i))
+        {
+            hudView.ShowHudToast("请先从草稿中撤回这张牌");
+            return true;
+        }
+        switch (planMode)
+        {
+            case PlanMode.Fuse:
+                var role = ctx.Hand[i].Data.fusionRole;
+                if (role != FusionRole.Express && role != FusionRole.Space)
+                    hudView.ShowHudToast("只有表达和留白可以作为素材");
+                else if (materials.Count == 2) hudView.ShowHudToast("点已选素材可取消选择");
+                else materials.Add(i);
+                break;
+            case PlanMode.Drop:
+                if (PreviewPlan(draftQueueHandIndices).RemainingTokens <= 0)
+                    hudView.ShowHudToast("每弃一张需预留 1 费");
+                else drops.Add(i);
+                break;
+            case PlanMode.Consume:
+                consumeIndex = i;
+                planMode = PlanMode.Queue;
+                break;
+            default: return false;
+        }
+        RefreshDraftQueueAndHand();
+        return true;
+    }
+
+    private void RenderPlan(SessionContext ctx, DraftQueuePreview p, bool active)
+    {
+        bool fuse = planMode == PlanMode.Fuse;
+        bool listen = Queued(FusionRole.Listen);
+        bool empathy = Queued(FusionRole.Empathy);
+        bool truth = ctx.ReadyForTruth;
+        bool resolving = active && ctx.CanPlan;
+        bool onlyDrop = draftQueueHandIndices.Count == 0 && drops.Count > 0;
+        string direction = ctx.EmpathyStep == 0 ? "停留" : ctx.EmpathyStep < 0 ? "靠近" : "退远";
+        string Names(List<int> list) => string.Join("、", list.ConvertAll(i => $"{i+1}号{ctx.Hand[i].DisplayName}"));
+        string title = $"本轮余费 {p.RemainingTokens} / 3    ·    留牌跨轮保留，下轮补至 5 张";
+        string detail = "点击手牌排队 · 可免费融合两张基础牌 · 每弃一张花 1 费";
+        if (empathy) detail = $"共情将{direction} · 点击「{direction}」切换方向";
+        if (drops.Count > 0) detail = $"弃置 {Names(drops)} · 下轮补牌";
+        if (listen && consumeIndex.HasValue)
+        {
+            int i = consumeIndex.Value;
+            detail = $"本场移出 {i+1}号{ctx.Hand[i].DisplayName} · 牌组余 {ctx.LiveCards-1} 张" +
+                (drops.Count > 0 ? $" · 弃置 {Names(drops)}" : "");
+        }
+        if (p.PlanError != null) title = p.PlanError;
+        if (listen && p.NeedsConsumption && !consumeIndex.HasValue)
+            detail = "先点「消耗」，再点要移出的手牌。只有发送时才生效。";
+        if (planMode == PlanMode.Drop)
+            title = $"选择弃牌 · 再点撤回 · 余 {p.RemainingTokens} 费 · 点「完成」退出选择";
+        if (planMode == PlanMode.Consume)
+            title = "点选一张余牌，发送后永久移出本场 · 不立即补牌";
+        if (fuse)
+        {
+            title = "免费融合 · 任选两张基础牌 · Esc 取消";
+            detail = materials.Count == 0 ? "橙橙 → 倾诉      绿绿 → 倾听      橙绿 → 共情" : $"已选 {Names(materials)}";
+            if (materials.Count == 2)
+            {
+                var card = ctx.PreviewFusion(materials[0], materials[1]);
+                if (card != null)
+                {
+                    title = $"{Names(materials)} → {card.displayName}（发送 {card.tokenCost} 费） · 本场保留";
+                    int d = p.PredictedDistance;
+                    bool sweet = card.EvaluateFit(d,ctx.MaxDistance,p.PredictedBarrierAfter) == DistanceFitState.SweetSpot;
+                    detail = $"{card.effectSummary} · 队尾距离 {d}{(sweet ? " ★契合" : "")}" +
+                        (p.RemainingTokens < card.tokenCost ? " · 余费不足，可留牌" : " · 确认后替换素材");
+                }
+            }
+        }
+        if (truth)
+        {
+            title = "距离与心防已归零 · 发送真心不占轮次";
+            detail = ctx.CaseConfig.FusionCard(FusionRole.Truth)?.agentLines?[0] ?? "真心已准备好";
+        }
+        if (ctx.Outcome == SessionOutcome.Completed) { title = "真心已送达"; detail = "本场对话已完成"; }
+        hudView.ShowPlan(title, detail, truth ? "发送真心" : onlyDrop ? "仅整理" : "发送",
+            new[] { fuse ? materials.Count == 2 ? "确认融合" : "取消" : "融合",
+                planMode == PlanMode.Drop ? "完成" : $"弃置 {drops.Count}",
+                planMode == PlanMode.Consume ? "取消" : "消耗", empathy ? direction : "方向" },
+            new[] { resolving, resolving && !fuse, resolving && listen && !fuse, resolving && empathy && !fuse },
+            (int)planMode, fuse ? materials : drops, consumeIndex,
+            resolving && !fuse && drops.Count == 0 && draftQueueHandIndices.Count == 0);
+    }
+
     private void HandleMessageClicked(int handIndex)
     {
         if (IsPartnerTyping) return;
@@ -476,6 +649,7 @@ public class SessionController : MonoBehaviour
         SessionContext ctx = StateMachine.Context;
         if (handIndex < 0 || handIndex >= ctx.Hand.Count || ctx.Hand[handIndex]?.Data == null) return;
 
+        if (ctx.UsesFusion && PickPlanCard(handIndex)) return;
         int existingPos = draftQueueHandIndices.IndexOf(handIndex);
         if (existingPos >= 0)
         {
@@ -490,7 +664,7 @@ public class SessionController : MonoBehaviour
             return;
         }
 
-        var candidate = new HandCardPreview(ctx, StateMachine.PreviewDraftQueue(draftQueueHandIndices), handIndex);
+        var candidate = new HandCardPreview(ctx, PreviewPlan(draftQueueHandIndices), handIndex);
         if (candidate.Fit == DistanceFitState.Locked)
         {
             if (hudView != null) hudView.ShowHudToast("该话术卡在当前预计距离或心防下暂未解锁");
@@ -524,8 +698,8 @@ public class SessionController : MonoBehaviour
 
     private void HandleDraftQueueCleared()
     {
-        if (IsPartnerTyping || draftQueueHandIndices.Count == 0) return;
-        draftQueueHandIndices.Clear();
+        if (IsPartnerTyping) return;
+        ResetInteractionSelection();
         RefreshDraftQueueAndHand();
     }
 
@@ -534,20 +708,30 @@ public class SessionController : MonoBehaviour
         if (IsPartnerTyping || ActiveConversation == null) return;
         if (ActiveConversation.Mode == ConversationMode.StoryChat) { SendSelectedStoryReply(); return; }
         if (ActiveConversation.Mode != ConversationMode.Battle || StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn) return;
-        if (draftQueueHandIndices.Count == 0) return;
-
-        DraftQueuePreview check = StateMachine.PreviewDraftQueue(draftQueueHandIndices);
-        if (check == null || !check.CanCommit)
+        var ctx = StateMachine.Context;
+        if (planMode == PlanMode.Fuse) return;
+        ConversationRecord targetConv = ActiveConversation;
+        DraftQueueCommitResult commitRes;
+        if (ctx.ReadyForTruth) commitRes = StateMachine.SendTruth();
+        else
         {
-            if (hudView != null && check != null && check.HasTokenDeficit)
-                hudView.ShowHudToast("草稿队列费用超支，请调整排布顺序或移除部分卡牌");
+            var check = PreviewPlan(draftQueueHandIndices);
+            if (check == null || !check.CanCommit)
+            {
+                hudView.ShowHudToast(check?.PlanError ?? "请检查草稿与剩余费用");
+                return;
+            }
+            commitRes = ctx.UsesFusion ? StateMachine.CommitPlan(draftQueueHandIndices, drops, consumeIndex)
+                : StateMachine.CommitDraftQueue(draftQueueHandIndices);
+        }
+        if (!commitRes.Success) return;
+        if (commitRes.PacketResults.Count == 0)
+        {
+            AppendActiveSystemNotice($"整理手牌 · 弃置 {drops.Count} 张");
+            ResetInteractionSelection();
+            SyncAll();
             return;
         }
-
-        ConversationRecord targetConv = ActiveConversation;
-        List<int> toCommit = new List<int>(draftQueueHandIndices);
-        DraftQueueCommitResult commitRes = StateMachine.CommitDraftQueue(toCommit, autoEndTurn: true);
-        if (commitRes == null || !commitRes.Success) return;
 
         ResetInteractionSelection();
         if (hudView != null)
@@ -645,7 +829,7 @@ public class SessionController : MonoBehaviour
         Action markPartnerTurnDelivered,
         Action onComplete)
     {
-        // 1. 逐条气泡发出（同色/桥接已合并为单条长气泡，异色则逐条发出）
+        // 逐条播放已结算的气泡
         for (int i = 0; i < commitRes.PacketResults.Count; i++)
         {
             DraftPacketExecutionResult pkt = commitRes.PacketResults[i];
@@ -726,6 +910,21 @@ public class SessionController : MonoBehaviour
         AppendChatToRecord(targetConv, ChatSenderRole.Partner, senderName, rawLine);
     }
 
+    private static void PublishDistinctStoryFlags(string convId, params string[] flags)
+    {
+        if (flags == null || flags.Length == 0) return;
+        HashSet<string> emitted = null;
+        for (int i = 0; i < flags.Length; i++)
+        {
+            string f = flags[i];
+            if (string.IsNullOrWhiteSpace(f)) continue;
+            string clean = f.Trim();
+            if (emitted == null) emitted = new HashSet<string>(StringComparer.Ordinal);
+            if (emitted.Add(clean))
+                GameEventBus.Publish(new StoryFlagEvent(convId, clean));
+        }
+    }
+
     private void SendSelectedStoryReply()
     {
         ConversationRecord targetConv = ActiveConversation;
@@ -738,6 +937,7 @@ public class SessionController : MonoBehaviour
 
         AppendChatToRecord(targetConv, ChatSenderRole.Agent, "AGENT", chosen.replyText, ChatDeliveryState.Sending);
         string convId = targetConv.ConversationId;
+        string nodeExitFlag = node.onExitFlag;
 
         if (chosen.enterBattleCase != null)
         {
@@ -745,21 +945,24 @@ public class SessionController : MonoBehaviour
             targetConv.EnterBattleMode(chosen.enterBattleCase, markOpeningAsUnread: false, clearHistory: false);
             if (hudView != null) { hudView.ResetBarSmoothing(); hudView.LoadChatHistory(targetConv.ChatHistory); }
             SyncAll();
-            if (!string.IsNullOrWhiteSpace(chosen.emitFlag))
-                GameEventBus.Publish(new StoryFlagEvent(convId, chosen.emitFlag));
+            PublishDistinctStoryFlags(convId, nodeExitFlag, chosen.emitFlag);
         }
         else if (!string.IsNullOrWhiteSpace(chosen.nextNodeId))
         {
-            string enterFlag = targetConv.AdvanceStoryNodeDeferred(chosen.nextNodeId, out string[] pendingLines);
+            string enterFlag = targetConv.AdvanceStoryNodeDeferred(chosen.nextNodeId, out string[] pendingLines, out string terminalExitFlag);
             if (hudView != null) hudView.RefreshStoryReplies(null, -1);
+
+            // 离开当前节点时立即触发本节点的 onExitFlag；目标节点打字结束后再触发目标节点的 onEnterFlag / onExitFlag（无选项时）与选项 emitFlag
+            if (!string.IsNullOrWhiteSpace(nodeExitFlag))
+                GameEventBus.Publish(new StoryFlagEvent(convId, nodeExitFlag.Trim()));
 
             Action finishStoryAdvance = () =>
             {
                 SyncAll();
-                if (!string.IsNullOrWhiteSpace(enterFlag))
-                    GameEventBus.Publish(new StoryFlagEvent(convId, enterFlag));
-                if (!string.IsNullOrWhiteSpace(chosen.emitFlag))
-                    GameEventBus.Publish(new StoryFlagEvent(convId, chosen.emitFlag));
+                string optionFlag = string.Equals(chosen.emitFlag?.Trim(), nodeExitFlag?.Trim(), StringComparison.Ordinal)
+                    ? null
+                    : chosen.emitFlag;
+                PublishDistinctStoryFlags(convId, enterFlag, optionFlag, terminalExitFlag);
             };
 
             if (pendingLines != null && pendingLines.Length > 0)
@@ -775,8 +978,7 @@ public class SessionController : MonoBehaviour
             SetAgentDelivery(targetConv, ChatDeliveryState.Delivered);
             targetConv.EnterReadOnlyMode(chosen.postReplyReadOnlyHint, clearHistory: false);
             SyncAll();
-            if (!string.IsNullOrWhiteSpace(chosen.emitFlag))
-                GameEventBus.Publish(new StoryFlagEvent(convId, chosen.emitFlag));
+            PublishDistinctStoryFlags(convId, nodeExitFlag, chosen.emitFlag);
         }
     }
 
@@ -785,6 +987,8 @@ public class SessionController : MonoBehaviour
         if (IsPartnerTyping || ActiveConversation == null || ActiveConversation.Mode != ConversationMode.Battle) return;
         if (StateMachine == null || StateMachine.CurrentPhase != SessionPhase.AgentTurn) return;
 
+        if (StateMachine.Context.UsesFusion && (!StateMachine.Context.CanPlan ||
+            draftQueueHandIndices.Count > 0 || drops.Count > 0 || planMode == PlanMode.Fuse)) return;
         ConversationRecord targetConv = ActiveConversation;
         ResetInteractionSelection();
         PartnerTurnResult partnerRes = StateMachine.EndAgentTurn();
@@ -878,6 +1082,7 @@ public class SessionController : MonoBehaviour
 
         hudView.RefreshHeaderForMode(ActiveConversation.DisplayName, ConversationMode.Battle, StateMachine.CurrentPhase, ctx.CurrentContextTurn, ctx.MaxContextTurns, ActiveConversation.Avatar, ctx.ContextTurnReduction);
         hudView.RefreshBarrierAndIntent(ctx.CurrentBarrier, ctx.MaxBarrier, ctx.CurrentIntent, ctx.MaxDistance);
+        hudView.SetFusionLayout(ctx.UsesFusion);
         hudView.RefreshActionBar(ctx.CurrentStability, ctx.MaxStability, ctx.CurrentTokens, ctx.MaxTokens, ctx.DrawPile.Count, ctx.DiscardPile.Count, ctx.ExhaustPile.Count, isAgentTurn);
 
         // 清理越界的草稿索引
@@ -918,9 +1123,17 @@ public class SessionController : MonoBehaviour
 
         SessionContext ctx = StateMachine.Context;
         bool isAgentTurn = StateMachine.CurrentPhase == SessionPhase.AgentTurn && !IsPartnerTyping;
-        DraftQueuePreview queuePreview = isAgentTurn ? StateMachine.PreviewDraftQueue(draftQueueHandIndices) : null;
+        if (ctx.UsesFusion && !Queued(FusionRole.Empathy)) ctx.EmpathyStep = 0;
+        if (ctx.UsesFusion && !Queued(FusionRole.Listen))
+        {
+            consumeIndex = null;
+            if (planMode == PlanMode.Consume) planMode = PlanMode.Queue;
+        }
+        DraftQueuePreview queuePreview = isAgentTurn || ctx.UsesFusion ? PreviewPlan(draftQueueHandIndices) : null;
         hudView.RefreshHand(ctx, queuePreview);
-        hudView.RefreshDraftQueue(queuePreview, isAgentTurn, queuePreview != null && queuePreview.CanCommit);
+        hudView.RefreshDraftQueue(queuePreview, isAgentTurn, ctx.ReadyForTruth ||
+            (planMode != PlanMode.Fuse && queuePreview != null && queuePreview.CanCommit));
+        if (ctx.UsesFusion) RenderPlan(ctx, queuePreview, isAgentTurn);
         hudView.RefreshBattleBuffs(ctx.BuildPartnerBuffDescriptors(), ctx.BuildAgentBuffDescriptors(queuePreview));
         RefreshPreviewFromInteraction(queuePreview);
     }
@@ -937,7 +1150,8 @@ public class SessionController : MonoBehaviour
 
         if (isAgentTurn)
         {
-            bool append = hoveredHandIndex >= 0 && hoveredHandIndex < ctx.Hand.Count &&
+            bool append = planMode == PlanMode.Queue && !ctx.ReadyForTruth &&
+                !drops.Contains(hoveredHandIndex) && hoveredHandIndex != consumeIndex && hoveredHandIndex >= 0 && hoveredHandIndex < ctx.Hand.Count &&
                 !draftQueueHandIndices.Contains(hoveredHandIndex) && draftQueueHandIndices.Count < DraftQueueResolver.MaxDraftSlots;
             var preview = current;
             if (append)
@@ -945,12 +1159,12 @@ public class SessionController : MonoBehaviour
                 hoverQueue.Clear();
                 hoverQueue.AddRange(draftQueueHandIndices);
                 hoverQueue.Add(hoveredHandIndex);
-                preview = StateMachine.PreviewDraftQueue(hoverQueue);
+                preview = PreviewPlan(hoverQueue);
             }
-            else if (preview == null && draftQueueHandIndices.Count > 0)
-                preview = StateMachine.PreviewDraftQueue(draftQueueHandIndices);
+            else if (preview == null && (draftQueueHandIndices.Count > 0 || drops.Count > 0))
+                preview = PreviewPlan(draftQueueHandIndices);
 
-            if (preview != null && preview.Slots.Count > 0 && !(append && preview.HasLockedCard))
+            if (preview != null && (preview.Slots.Count > 0 || preview.DropCount > 0) && !(append && preview.HasLockedCard))
             {
                 hoveredPreviewDistance = preview.PredictedDistance;
                 previewTokenSpend = Mathf.Max(0, ctx.CurrentTokens - preview.RemainingTokens);
@@ -1177,6 +1391,10 @@ public class SessionController : MonoBehaviour
 
     private void ResetInteractionSelection()
     {
+        materials.Clear();
+        drops.Clear();
+        consumeIndex = null;
+        planMode = PlanMode.Queue;
         draftQueueHandIndices.Clear();
         selectedStoryReplyIndex = -1;
         hoveredHandIndex = -1;

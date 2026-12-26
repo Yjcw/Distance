@@ -47,6 +47,12 @@ public class SessionCaseSO : ScriptableObject
     [Header("局内可注入的衍生消息库（如情绪杂讯）")]
     public List<MessageSO> extraMessagePool = new List<MessageSO>();
 
+    public bool UsesFusion => starterMessages.Exists(e => e.message != null &&
+        (e.message.fusionRole == FusionRole.Express || e.message.fusionRole == FusionRole.Space));
+
+    public MessageSO FusionCard(FusionRole role) =>
+        extraMessagePool.Find(m => m != null && m.fusionRole == role);
+
     [Header("对方意图循环序列")]
     public List<PartnerIntentSO> intentLoop = new List<PartnerIntentSO>();
 

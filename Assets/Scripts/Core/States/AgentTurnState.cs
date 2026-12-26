@@ -18,6 +18,12 @@ public sealed class AgentTurnState : ISessionState
 
         ctx.IncrementContextTurn();
         ctx.RefreshTokens();
+        if (ctx.UsesFusion)
+        {
+            ctx.EmpathyStep = 0;
+            ctx.DrawMessages(SessionContext.HandLimit - ctx.Hand.Count);
+            return;
+        }
         int bonusDraw = ctx.ConsumePendingNextTurnBonusDraw();
         ctx.DrawMessages(ctx.CaseConfig.handDrawCount + bonusDraw);
         ctx.TryRetrieveReadyCoreDrafts();
@@ -32,6 +38,15 @@ public sealed class AgentTurnState : ISessionState
     {
         SessionContext ctx = machine.Context;
 
+        if (ctx.UsesFusion)
+        {
+            var sent = machine.CommitPlan(new[] { handIndex }, null, null);
+            if (!sent.Success) return Fail(sent.FailureReason);
+            var packet = sent.PacketResults[0];
+            return new SendMessageResult { Success = true, SentMessage = packet.SentMessages[0],
+                FitState = packet.HighlightFitState, DistanceBefore = packet.DistanceBefore,
+                DistanceAfter = packet.DistanceAfter, BarrierDelta = packet.BarrierDelta, Summary = packet.Summary };
+        }
         if (handIndex < 0 || handIndex >= ctx.Hand.Count)
         {
             return Fail("消息索引无效");
@@ -100,6 +115,7 @@ public sealed class AgentTurnState : ISessionState
     public DraftQueueCommitResult HandleCommitDraftQueue(SessionStateMachine machine, IReadOnlyList<int> handIndices, bool autoEndTurn)
     {
         SessionContext ctx = machine.Context;
+        if (ctx.UsesFusion) return machine.CommitPlan(handIndices, null, null);
         DraftQueueCommitResult res = DraftQueueResolver.ExecuteQueue(ctx, handIndices);
         if (res == null || !res.Success)
             return res;
@@ -132,7 +148,8 @@ public sealed class AgentTurnState : ISessionState
     public PartnerTurnResult HandleEndTurn(SessionStateMachine machine)
     {
         SessionContext ctx = machine.Context;
-        ctx.DiscardAllHand();
+        if (ctx.ReadyForTruth) return null;
+        if (!ctx.UsesFusion) ctx.DiscardAllHand();
         ctx.LastPartnerTurnResult = null;
 
         machine.TransitionTo(new PartnerTurnState());

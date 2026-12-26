@@ -175,6 +175,13 @@ public sealed class ConversationRecord
     /// <summary>初始化或原地切入轻互动剧情聊天模式（返回进入首节点时触发的标记，若有）</summary>
     public string EnterStoryMode(StoryDialogueSO story, bool markUnread = false, bool clearHistory = false, string openingOverride = null)
     {
+        return EnterStoryMode(story, out _, markUnread, clearHistory, openingOverride);
+    }
+
+    /// <summary>初始化或原地切入轻互动剧情聊天模式（若首节点无回复选项，同时输出其 onExitFlag）</summary>
+    public string EnterStoryMode(StoryDialogueSO story, out string terminalExitFlag, bool markUnread = false, bool clearHistory = false, string openingOverride = null)
+    {
+        terminalExitFlag = null;
         if (clearHistory)
         {
             chatHistory.Clear();
@@ -203,6 +210,7 @@ public sealed class ConversationRecord
                 Mode = ConversationMode.ReadOnly;
                 if (!string.IsNullOrWhiteSpace(entry.readOnlyHintWhenNoOptions))
                     ReadOnlyHint = entry.readOnlyHintWhenNoOptions;
+                terminalExitFlag = entry.onExitFlag;
             }
             return entry.onEnterFlag;
         }
@@ -213,7 +221,7 @@ public sealed class ConversationRecord
     /// <summary>推进剧情对话到指定节点（返回目标节点的 onEnterFlag，若有）</summary>
     public string AdvanceStoryNode(string nextNodeId, bool isCurrentlyOpen)
     {
-        string flag = AdvanceStoryNodeDeferred(nextNodeId, out string[] pendingLines);
+        string flag = AdvanceStoryNodeDeferred(nextNodeId, out string[] pendingLines, out _);
         if (pendingLines != null)
         {
             for (int i = 0; i < pendingLines.Length; i++)
@@ -228,7 +236,14 @@ public sealed class ConversationRecord
     /// <summary>推进剧情节点状态但不立即写入对方台词，交由表现层按“正在输入…”节奏逐条推送</summary>
     public string AdvanceStoryNodeDeferred(string nextNodeId, out string[] pendingPartnerLines)
     {
+        return AdvanceStoryNodeDeferred(nextNodeId, out pendingPartnerLines, out _);
+    }
+
+    /// <summary>推进剧情节点状态；若目标节点无回复选项（对话结束），额外输出目标节点的 onExitFlag</summary>
+    public string AdvanceStoryNodeDeferred(string nextNodeId, out string[] pendingPartnerLines, out string terminalExitFlag)
+    {
         pendingPartnerLines = null;
+        terminalExitFlag = null;
         if (StoryConfig == null) return null;
         StoryDialogueNode next = StoryConfig.FindNode(nextNodeId);
         if (next == null)
@@ -245,6 +260,7 @@ public sealed class ConversationRecord
             Mode = ConversationMode.ReadOnly;
             if (!string.IsNullOrWhiteSpace(next.readOnlyHintWhenNoOptions))
                 ReadOnlyHint = next.readOnlyHintWhenNoOptions;
+            terminalExitFlag = next.onExitFlag;
         }
 
         return next.onEnterFlag;
@@ -316,7 +332,7 @@ public sealed class ConversationRecord
                 }
             }
 
-            string turnDesc = StateMachine.Context.BaseMaxContextTurns > 0
+            string turnDesc = CaseConfig.UsesFusion ? "局前准备 · 固定 10 轮" : StateMachine.Context.BaseMaxContextTurns > 0
                 ? $"上下文窗口 {StateMachine.Context.BaseMaxContextTurns} → {StateMachine.Context.MaxContextTurns} 轮"
                 : $"已载入 {appliedBattleClues.Count} 条情报";
             chatHistory.Add(new ChatLogEntry(

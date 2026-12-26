@@ -321,6 +321,7 @@ public class SessionHUDView : MonoBehaviour
 
         if (!isBattle)
         {
+            if (sendLabel != null) sendLabel.text = originalSendLabel;
             HidePilePopup();
             if (partnerBuffBar != null) partnerBuffBar.Clear();
             if (agentBuffBar != null) agentBuffBar.Clear();
@@ -599,6 +600,85 @@ public class SessionHUDView : MonoBehaviour
     {
         if (pileViewerPopup != null)
             pileViewerPopup.Hide();
+    }
+
+    public event Action<int> PlanAction;
+    private RectTransform planBar;
+    private readonly Button[] planButtons = new Button[4];
+    private Text sendLabel;
+    private string originalSendLabel;
+
+    private void CreatePlanBar()
+    {
+        var tray = centerStatusPillsRect.Find("StabilityTray");
+        var bar = new GameObject("PlanBar", typeof(RectTransform), typeof(LayoutElement));
+        planBar = (RectTransform)bar.transform;
+        planBar.SetParent(centerStatusPillsRect, false);
+        planBar.SetSiblingIndex(tray.GetSiblingIndex());
+        bar.GetComponent<LayoutElement>().preferredWidth = 326;
+        bar.GetComponent<LayoutElement>().preferredHeight = 40;
+        planBar.sizeDelta = new Vector2(326,40);
+        for (int i = 0; i < planButtons.Length; i++)
+        {
+            int index = i;
+            var go = new GameObject("Plan_" + i, typeof(RectTransform), typeof(Image), typeof(Button));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(planBar, false);
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0,0.5f);
+            rect.anchoredPosition = new Vector2(i * 82, 0);
+            rect.sizeDelta = new Vector2(78,36);
+            var button = go.GetComponent<Button>();
+            planButtons[i] = button;
+            button.targetGraphic = go.GetComponent<Image>();
+            button.image.sprite = battleUISkin.draftSlotCapsuleSprite;
+            button.image.type = Image.Type.Sliced;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() => PlanAction?.Invoke(index));
+            var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            label.transform.SetParent(rect, false);
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+            label.font = UIFontHelper.ResolveDefaultFont();
+            label.fontSize = 15;
+            label.fontStyle = FontStyle.Bold;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.raycastTarget = false;
+        }
+        bar.SetActive(false);
+        sendLabel = sendButton.GetComponentInChildren<Text>(true);
+        if (sendLabel != null) originalSendLabel = sendLabel.text;
+    }
+
+    public void SetFusionLayout(bool enabled)
+    {
+        if (planBar == null) return;
+        planBar.gameObject.SetActive(enabled);
+        centerStatusPillsRect.Find("StabilityTray").gameObject.SetActive(!enabled);
+        if (sendLabel != null) sendLabel.text = originalSendLabel;
+    }
+
+    public void ShowPlan(string title, string detail, string send, string[] labels,
+        bool[] available, int selected, IReadOnlyList<int> marked, int? consume, bool canSkip)
+    {
+        intentTitleText.text = title;
+        intentDescText.text = detail;
+        if (sendLabel != null) sendLabel.text = send;
+        endTurnButton.interactable = canSkip;
+        for (int i = 0; i < planButtons.Length; i++)
+        {
+            var btn = planButtons[i];
+            var label = btn.GetComponentInChildren<Text>(true);
+            label.text = labels[i];
+            btn.interactable = available[i];
+            bool active = i == selected;
+            btn.image.color = active ? new Color(0.28f,0.32f,0.86f) : new Color(0.90f,0.93f,1f);
+            label.color = active ? Color.white : available[i] ? new Color(0.18f,0.24f,0.52f) : new Color(0.5f,0.55f,0.62f);
+        }
+        foreach (int idx in marked)
+            if (idx < handPool.ActiveCount) handPool.Items[idx].SetSelected(true);
+        if (consume.HasValue && consume.Value < handPool.ActiveCount)
+            handPool.Items[consume.Value].SetSelected(true);
     }
 
     public void RefreshHand(SessionContext ctx, DraftQueuePreview queue)
@@ -1032,6 +1112,7 @@ public class SessionHUDView : MonoBehaviour
             if (leftToolsGroupRect != null)
                 leftToolsGroupHlg = leftToolsGroupRect.GetComponent<HorizontalLayoutGroup>();
             centerStatusPillsRect = toolbar.Find("CenterStatusPills") as RectTransform;
+            CreatePlanBar();
             agentBuffBar = Instantiate(ui.agentBuffs, toolbar);
             agentBuffBar.Initialize(battleUISkin, statusBuffTooltip);
         }

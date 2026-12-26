@@ -5,65 +5,68 @@
       "caseTitle": "序章 · 解开友谊心结",
       "contactName": "测试联系人 · 小林",
       "isTrainingStage": true,
-      "briefingText": "目标：把小林的心防降至 0 并踏入距离 0，自动检索并发送 0 Token 核心真心草稿。",
+      "briefingText": "10 轮内让心防和距离都归零，再发送真心。每轮 3 费，点牌排队，免费融合，弃 1 张花 1 费，下轮补至 5 张。",
       "openingPartnerMessage": "",
-      "maxDistance": 4,
+      "maxDistance": 5,
       "minLockedDistance": 1,
-      "initialDistance": 3,
-      "maxBarrier": 12,
+      "initialDistance": 4,
+      "maxBarrier": 64,
       "maxStability": 15,
       "tokensPerTurn": 3,
-      "handDrawCount": 4,
-      "maxContextTurns": 8,
+      "handDrawCount": 5,
+      "maxContextTurns": 10,
       "starterMessages": [
         {
-          "messageId": "s1_core_draft",
-          "count": 1
+          "messageId": "s1_express",
+          "count": 7
         },
         {
-          "messageId": "s1_soft_step",
-          "count": 2
-        },
-        {
-          "messageId": "s1_empathy_hold",
-          "count": 2
-        },
-        {
-          "messageId": "s1_listen_echo",
-          "count": 2
-        },
-        {
-          "messageId": "s1_half_step",
-          "count": 2
-        },
-        {
-          "messageId": "s1_pivot_bridge",
-          "count": 2
+          "messageId": "s1_space",
+          "count": 6
         }
       ],
-      "extraMessageIds": [],
-      "intentLoopIds": [
-        "s1_intent_cold_wall",
-        "s1_intent_close_spike"
-      ]
+      "extraMessageIds": [
+        "s1_confide",
+        "s1_listen",
+        "s1_empathy",
+        "s1_core_draft"
+      ],
+      "intentLoopIds": [],
+      "battleTraits": []
     },
     {
       "caseId": "case_teach",
       "caseTitle": "教学",
-      "contactName": "心距 1.0",
-      "maxDistance": 4,
+      "contactName": "基础训练",
+      "maxDistance": 5,
       "minLockedDistance": 1,
-      "initialDistance": 3,
-      "maxBarrier": 15,
+      "initialDistance": 4,
+      "maxBarrier": 64,
       "maxStability": 15,
       "tokensPerTurn": 3,
-      "handDrawCount": 4,
+      "handDrawCount": 5,
       "maxContextTurns": 10,
-      "starterMessages": [],
-      "extraMessageIds": [],
+      "starterMessages": [
+        {
+          "messageId": "s1_express",
+          "count": 7
+        },
+        {
+          "messageId": "s1_space",
+          "count": 6
+        }
+      ],
+      "extraMessageIds": [
+        "s1_confide",
+        "s1_listen",
+        "s1_empathy",
+        "training_truth"
+      ],
       "intentLoopIds": [],
       "isTrainingStage": true,
-      "openingPartnerMessage": "我接下来将模拟一个"
+      "openingPartnerMessage": "准备好以后，就从一句表达开始吧。",
+      "briefingText": "10 轮内让心防和距离都归零，再发送真心。每轮 3 费，点牌排队，免费融合，弃 1 张花 1 费，下轮补至 5 张。",
+      "battleTraits": []
     }
   ]
 }

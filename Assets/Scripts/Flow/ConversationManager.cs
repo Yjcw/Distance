@@ -33,9 +33,11 @@ public sealed class ConversationManager
         StageConversationEntry entry,
         bool insertAtTop,
         out string emittedEnterFlag,
+        out string emittedExitFlag,
         out bool isNewConversation)
     {
         emittedEnterFlag = null;
+        emittedExitFlag = null;
         isNewConversation = false;
         if (entry == null) return null;
 
@@ -54,7 +56,8 @@ public sealed class ConversationManager
                 entry.battleCase,
                 entry.readOnlyHint,
                 entry.openingMessageOverride,
-                out emittedEnterFlag);
+                out emittedEnterFlag,
+                out emittedExitFlag);
             return existing;
         }
 
@@ -79,6 +82,7 @@ public sealed class ConversationManager
             case ConversationMode.StoryChat:
                 emittedEnterFlag = rec.EnterStoryMode(
                     entry.storyDialogue,
+                    out emittedExitFlag,
                     markUnread: entry.markUnreadOnAppear,
                     clearHistory: true,
                     openingOverride: entry.openingMessageOverride);
@@ -155,9 +159,11 @@ public sealed class ConversationManager
         SessionCaseSO battleCase,
         string readOnlyHint,
         string optionalMessage,
-        out string emittedEnterFlag)
+        out string emittedEnterFlag,
+        out string emittedExitFlag)
     {
         emittedEnterFlag = null;
+        emittedExitFlag = null;
         ConversationRecord rec = Find(conversationId);
         if (rec == null) return null;
 
@@ -168,7 +174,7 @@ public sealed class ConversationManager
                 rec.EnterReadOnlyMode(readOnlyHint, optionalMessage, markUnread: !isOpen, clearHistory: false);
                 break;
             case ConversationMode.StoryChat:
-                emittedEnterFlag = rec.EnterStoryMode(storyDialogue, markUnread: !isOpen, clearHistory: false, openingOverride: optionalMessage);
+                emittedEnterFlag = rec.EnterStoryMode(storyDialogue, out emittedExitFlag, markUnread: !isOpen, clearHistory: false, openingOverride: optionalMessage);
                 break;
             case ConversationMode.Battle:
                 rec.EnterBattleMode(battleCase, incomingOpeningOverride: optionalMessage, markOpeningAsUnread: !isOpen, clearHistory: false);

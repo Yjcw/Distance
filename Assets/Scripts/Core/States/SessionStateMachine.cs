@@ -63,6 +63,34 @@ public sealed class SessionStateMachine
         return CurrentState.HandleCommitDraftQueue(this, handIndices, autoEndTurn);
     }
 
+    public DraftQueueCommitResult CommitPlan(IReadOnlyList<int> queue, IReadOnlyList<int> drops, int? consume)
+    {
+        if (CurrentPhase != SessionPhase.AgentTurn || !Context.CanPlan)
+            return new DraftQueueCommitResult { FailureReason = "当前不能整理或发送" };
+        var result = FusionTurn.Commit(Context, queue, drops, consume);
+        if (result.Success && !Context.ReadyForTruth)
+            result.PartnerTurnResult = EndAgentTurn();
+        return result;
+    }
+
+    public DraftQueueCommitResult SendTruth()
+    {
+        var result = new DraftQueueCommitResult();
+        if (CurrentPhase != SessionPhase.AgentTurn || !Context.ReadyForTruth) return result;
+        var truth = Context.CaseConfig.FusionCard(FusionRole.Truth);
+        if (truth == null) return result;
+        var instance = new MessageInstance(0, truth);
+        var packet = new DraftPacketExecutionResult { PrimaryColor = CardColor.Rose,
+            CombinedAgentLine = instance.GetAgentLine(), PartnerReplyLine = truth.partnerSweetReply,
+            HighlightFitState = DistanceFitState.SweetSpot, TriggeredComplete = true, Summary = "真心已送达" };
+        packet.SentMessages.Add(instance);
+        result.PacketResults.Add(packet);
+        result.Success = result.TriggeredComplete = true;
+        result.Summary = packet.Summary;
+        TransitionTo(new SessionEndedState(SessionOutcome.Completed, SessionFailReason.None));
+        return result;
+    }
+
     public PartnerTurnResult EndAgentTurn()
     {
         if (CurrentState == null) return null;

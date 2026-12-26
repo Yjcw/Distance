@@ -78,7 +78,16 @@ public static class GameDataValidator
                 Debug.LogError($"[GameDataValidator] 对战关 '{c.caseId}' 的 starterMessages 为空，开局将抽不到牌。");
                 report.ErrorCount++;
             }
-            if (c.intentLoop == null || c.intentLoop.Count == 0)
+            if (c.UsesFusion)
+            {
+                foreach (var role in new[] { FusionRole.Confide, FusionRole.Listen, FusionRole.Empathy, FusionRole.Truth })
+                    if (c.FusionCard(role) == null)
+                    {
+                        Debug.LogError($"关卡 {c.caseId} 缺少 {role} 配置");
+                        report.ErrorCount++;
+                    }
+            }
+            else if (c.intentLoop == null || c.intentLoop.Count == 0)
             {
                 Debug.LogWarning($"[GameDataValidator] 对战关 '{c.caseId}' 的 intentLoop 为空，对方回合不会触发意图。");
                 report.WarningCount++;

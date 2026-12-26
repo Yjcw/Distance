@@ -36,6 +36,18 @@ public struct ExternalLinkTheme
 }
 
 [Serializable]
+public class ExternalLinkCommentReply
+{
+    public string authorName;
+    public string replyToAuthor;
+    public string timeText;
+    public string content;
+    public int likeCount;
+    public bool isAuthor;
+    public string avatarPath;
+}
+
+[Serializable]
 public class ExternalLinkComment
 {
     public string authorName;
@@ -44,6 +56,7 @@ public class ExternalLinkComment
     public int likeCount;
     public bool isAuthor;
     public string avatarPath;
+    public ExternalLinkCommentReply[] replies;
 }
 
 [Serializable]
@@ -71,6 +84,26 @@ public class ExternalLinkEntry
     public int commentCount;
     public int repostCount;
     public ExternalLinkComment[] comments;
+
+    public int CountAllComments()
+    {
+        if (comments == null) return 0;
+        int total = 0;
+        for (int i = 0; i < comments.Length; i++)
+        {
+            ExternalLinkComment c = comments[i];
+            if (c == null) continue;
+            total++;
+            if (c.replies != null)
+            {
+                for (int j = 0; j < c.replies.Length; j++)
+                {
+                    if (c.replies[j] != null) total++;
+                }
+            }
+        }
+        return total;
+    }
 }
 
 [Serializable]

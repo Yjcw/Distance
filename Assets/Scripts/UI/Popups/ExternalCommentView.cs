@@ -35,6 +35,24 @@ public sealed class ExternalCommentView : MonoBehaviour
     private Dictionary<string, Vote> votes;
     private Action<ContextClueEntry, bool> onClick, onHover;
 
+    private Image rootBackground;
+    private HorizontalLayoutGroup rootLayout;
+    private LayoutElement avatarLayout;
+    private Text bodyText;
+    private Image replyGuideBar;
+    private Text replyTargetLabel;
+    private Color defaultBgColor;
+    private RectOffset defaultPadding;
+    private float defaultSpacing;
+    private float defaultAvatarSize;
+    private int defaultInitialFontSize;
+    private int defaultAuthorFontSize;
+    private int defaultBodyFontSize;
+    private float defaultBodyLineSpacing;
+
+    private static readonly Color ReplyBgColor = new Color(0.933f, 0.953f, 0.980f, 1f);
+    private static readonly Color ReplyTargetColor = new Color(0.369f, 0.420f, 0.502f, 1f);
+
     public enum Vote { None, Like, Dislike }
 
     public void Initialize(Dictionary<string, Vote> history,
@@ -50,9 +68,124 @@ public sealed class ExternalCommentView : MonoBehaviour
         down = dislikeIdle != null ? dislikeIdle : dislikeIcon.sprite;
         upSelected = likeSelected != null ? likeSelected : up;
         downSelected = dislikeSelected != null ? dislikeSelected : down;
+        CacheDefaultLayout();
+        EnsureReplyVisuals();
         like.onClick.AddListener(() => Toggle(Vote.Like));
         dislike.onClick.AddListener(() => Toggle(Vote.Dislike));
         reply.onClick.AddListener(() => replyClicked());
+    }
+
+    private void CacheDefaultLayout()
+    {
+        rootBackground = GetComponent<Image>();
+        rootLayout = GetComponent<HorizontalLayoutGroup>();
+        avatarLayout = avatar != null ? avatar.GetComponent<LayoutElement>() : null;
+        bodyText = body != null ? body.GetComponent<Text>() : null;
+        defaultBgColor = rootBackground != null ? rootBackground.color : new Color(0.961f, 0.973f, 0.988f, 1f);
+        defaultPadding = rootLayout != null
+            ? new RectOffset(rootLayout.padding.left, rootLayout.padding.right, rootLayout.padding.top, rootLayout.padding.bottom)
+            : new RectOffset(18, 18, 15, 14);
+        defaultSpacing = rootLayout != null ? rootLayout.spacing : 14f;
+        defaultAvatarSize = avatarLayout != null && avatarLayout.preferredWidth > 0f ? avatarLayout.preferredWidth : 40f;
+        defaultInitialFontSize = initial != null ? initial.fontSize : 16;
+        defaultAuthorFontSize = author != null ? author.fontSize : 15;
+        defaultBodyFontSize = bodyText != null ? bodyText.fontSize : 17;
+        defaultBodyLineSpacing = bodyText != null ? bodyText.lineSpacing : 1.38f;
+    }
+
+    private void EnsureReplyVisuals()
+    {
+        if (replyGuideBar == null)
+        {
+            GameObject barGo = new GameObject("ReplyGuideBar", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
+            barGo.transform.SetParent(transform, false);
+            barGo.transform.SetAsFirstSibling();
+            RectTransform rt = barGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 0.5f);
+            rt.offsetMin = new Vector2(52f, 6f);
+            rt.offsetMax = new Vector2(55f, -6f);
+
+            replyGuideBar = barGo.GetComponent<Image>();
+            replyGuideBar.raycastTarget = false;
+
+            LayoutElement le = barGo.GetComponent<LayoutElement>();
+            le.ignoreLayout = true;
+            barGo.SetActive(false);
+        }
+
+        if (replyTargetLabel == null && author != null && author.transform.parent != null)
+        {
+            Transform headerParent = author.transform.parent;
+            GameObject targetGo = new GameObject("ReplyTarget", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            targetGo.transform.SetParent(headerParent, false);
+            int insertIdx = badge != null && badge.transform.parent == headerParent
+                ? badge.transform.GetSiblingIndex() + 1
+                : author.transform.GetSiblingIndex() + 1;
+            targetGo.transform.SetSiblingIndex(insertIdx);
+
+            replyTargetLabel = targetGo.GetComponent<Text>();
+            replyTargetLabel.font = timeLabel != null ? timeLabel.font : UIFontHelper.ResolveDefaultFont();
+            replyTargetLabel.fontSize = 13;
+            replyTargetLabel.color = ReplyTargetColor;
+            replyTargetLabel.alignment = TextAnchor.MiddleLeft;
+            replyTargetLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            replyTargetLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            replyTargetLabel.supportRichText = false;
+            replyTargetLabel.raycastTarget = false;
+            targetGo.SetActive(false);
+        }
+    }
+
+    private void ApplyReplyStyle(bool isReply, ExternalLinkTheme theme, string replyTargetName)
+    {
+        if (rootBackground != null)
+            rootBackground.color = isReply ? ReplyBgColor : defaultBgColor;
+
+        if (rootLayout != null)
+        {
+            rootLayout.padding = isReply
+                ? new RectOffset(68, defaultPadding.right, 10, 10)
+                : new RectOffset(defaultPadding.left, defaultPadding.right, defaultPadding.top, defaultPadding.bottom);
+            rootLayout.spacing = isReply ? 10f : defaultSpacing;
+        }
+
+        if (avatarLayout != null)
+        {
+            float sz = isReply ? 28f : defaultAvatarSize;
+            avatarLayout.minWidth = sz;
+            avatarLayout.minHeight = sz;
+            avatarLayout.preferredWidth = sz;
+            avatarLayout.preferredHeight = sz;
+        }
+
+        if (initial != null)
+            initial.fontSize = isReply ? 12 : defaultInitialFontSize;
+        if (author != null)
+            author.fontSize = isReply ? Mathf.Max(13, defaultAuthorFontSize - 1) : defaultAuthorFontSize;
+        if (bodyText != null)
+        {
+            bodyText.fontSize = isReply ? Mathf.Max(15, defaultBodyFontSize - 1) : defaultBodyFontSize;
+            bodyText.lineSpacing = isReply ? 1.34f : defaultBodyLineSpacing;
+        }
+
+        if (replyGuideBar != null)
+        {
+            replyGuideBar.gameObject.SetActive(isReply);
+            if (isReply)
+                replyGuideBar.color = new Color(theme.AccentColor.r, theme.AccentColor.g, theme.AccentColor.b, 0.34f);
+        }
+
+        if (replyTargetLabel != null)
+        {
+            bool showTarget = isReply && !string.IsNullOrWhiteSpace(replyTargetName);
+            replyTargetLabel.gameObject.SetActive(showTarget);
+            if (showTarget)
+                replyTargetLabel.text = $"回复 {replyTargetName}";
+        }
+
+        LayoutRebuilder.MarkLayoutForRebuild(transform as RectTransform);
     }
 
     public void Bind(ExternalLinkEntry entry, int index, ExternalLinkTheme theme)
@@ -61,15 +194,13 @@ public sealed class ExternalCommentView : MonoBehaviour
         key = $"{entry.id}::c{index}";
         baseLikes = c.likeCount > 0 ? c.likeCount : ComputeDefaultCommentLikes(key, c.content);
         string rawAuthor = string.IsNullOrWhiteSpace(c.authorName) ? "匿名网友" : c.authorName.Trim();
-        bool isAuthorBadge = c.isAuthor
-            || rawAuthor.Contains("作者")
-            || rawAuthor.Contains("楼主")
-            || (!string.IsNullOrWhiteSpace(entry.authorName) && rawAuthor == entry.authorName.Trim());
+        bool isAuthorBadge = IsAuthorMatch(c.isAuthor, rawAuthor, entry.authorName);
         string displayAuthor = CleanAuthorDisplayName(rawAuthor, isAuthorBadge);
         // 编辑器中有些昵称自带“2F · ”等原始楼层，保留原号，避免同时显示两个楼层。
-        Sprite picture = ResolveCommentAvatar(c, displayAuthor, key);
+        Sprite picture = ResolveCommentAvatar(c.avatarPath, displayAuthor, key);
         bool forum = theme.Category == ExternalLinkCategory.Forum;
         string floorNumber = forum ? ExtractFloor(ref displayAuthor) : null;
+        ApplyReplyStyle(false, theme, null);
         author.text = displayAuthor;
         badge.gameObject.SetActive(isAuthorBadge);
         badge.color = theme.BadgeBg;
@@ -89,6 +220,62 @@ public sealed class ExternalCommentView : MonoBehaviour
         body.Bind(c.content, $"{displayAuthor} · 评论区", entry.id, onClick, onHover);
         body.enabled = body.HasClues;
         RefreshVotes();
+    }
+
+    public void BindReply(ExternalLinkEntry entry, int parentIndex, int replyIndex, ExternalLinkComment parent, ExternalLinkTheme theme)
+    {
+        ExternalLinkCommentReply r = parent.replies[replyIndex];
+        key = $"{entry.id}::c{parentIndex}::r{replyIndex}";
+        baseLikes = r.likeCount > 0 ? r.likeCount : ComputeDefaultReplyLikes(key, r.content);
+        string rawAuthor = string.IsNullOrWhiteSpace(r.authorName) ? "匿名网友" : r.authorName.Trim();
+        bool isAuthorBadge = IsAuthorMatch(r.isAuthor, rawAuthor, entry.authorName);
+        string displayAuthor = CleanAuthorDisplayName(rawAuthor, isAuthorBadge);
+        ExtractFloor(ref displayAuthor);
+
+        string cleanReplyTo = CleanReplyTargetName(r.replyToAuthor);
+        Sprite picture = ResolveCommentAvatar(r.avatarPath, displayAuthor, key);
+        bool forum = theme.Category == ExternalLinkCategory.Forum;
+
+        ApplyReplyStyle(true, theme, cleanReplyTo);
+        author.text = displayAuthor;
+        badge.gameObject.SetActive(isAuthorBadge);
+        badge.color = theme.BadgeBg;
+        badgeText.color = theme.BadgeFg;
+        badgeText.text = forum ? "楼主" : "作者";
+        floor.gameObject.SetActive(false);
+        spacer.SetActive(false);
+        floor.text = string.Empty;
+        rawTime = r.timeText ?? string.Empty;
+        RefreshTime();
+
+        avatar.sprite = picture != null ? picture : initialBackground;
+        avatar.color = picture != null ? Color.white : isAuthorBadge ? theme.AccentColor : PickAvatarColor(displayAuthor);
+        initial.gameObject.SetActive(picture == null);
+        if (picture == null) initial.text = ExtractAvatarInitial(displayAuthor);
+
+        body.Bind(r.content, $"{displayAuthor} · 评论回复", entry.id, onClick, onHover);
+        body.enabled = body.HasClues;
+        RefreshVotes();
+    }
+
+    private static bool IsAuthorMatch(bool explicitFlag, string rawAuthor, string entryAuthorName)
+    {
+        if (explicitFlag || rawAuthor.Contains("作者") || rawAuthor.Contains("楼主"))
+            return true;
+        if (string.IsNullOrWhiteSpace(entryAuthorName))
+            return false;
+        string cleaned = rawAuthor;
+        ExtractFloor(ref cleaned);
+        return cleaned == entryAuthorName.Trim();
+    }
+
+    private static string CleanReplyTargetName(string rawTarget)
+    {
+        if (string.IsNullOrWhiteSpace(rawTarget)) return string.Empty;
+        string cleaned = rawTarget.Trim();
+        ExtractFloor(ref cleaned);
+        cleaned = CleanAuthorDisplayName(cleaned, true);
+        return cleaned;
     }
 
     private static string ExtractFloor(ref string name)
@@ -164,11 +351,11 @@ public sealed class ExternalCommentView : MonoBehaviour
         return string.IsNullOrEmpty(cleaned) ? rawAuthor.Trim() : cleaned;
     }
 
-    private static Sprite ResolveCommentAvatar(ExternalLinkComment comment, string displayAuthor, string commentKey)
+    private static Sprite ResolveCommentAvatar(string explicitAvatarPath, string displayAuthor, string commentKey)
     {
-        if (comment != null && !string.IsNullOrWhiteSpace(comment.avatarPath))
+        if (!string.IsNullOrWhiteSpace(explicitAvatarPath))
         {
-            Sprite explicitSp = Resources.Load<Sprite>(comment.avatarPath.Trim());
+            Sprite explicitSp = Resources.Load<Sprite>(explicitAvatarPath.Trim());
             if (explicitSp != null) return explicitSp;
         }
 
@@ -229,5 +416,13 @@ public sealed class ExternalCommentView : MonoBehaviour
         string src = (key ?? string.Empty) + (content ?? string.Empty);
         for (int i = 0; i < src.Length; i++) hash = hash * 29 + src[i];
         return 3 + (Math.Abs(hash % 24));
+    }
+
+    private static int ComputeDefaultReplyLikes(string key, string content)
+    {
+        int hash = 19;
+        string src = (key ?? string.Empty) + (content ?? string.Empty);
+        for (int i = 0; i < src.Length; i++) hash = hash * 31 + src[i];
+        return 1 + (Math.Abs(hash % 12));
     }
 }

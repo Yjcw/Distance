@@ -102,7 +102,9 @@
         {
           "nodeId": "start",
           "partnerLines": [
-            ""
+            "[[link:news_techprism_launch]]",
+            "[[link:forum_distance_backlash]]",
+            "1.0的口碑已经无法挽回了"
           ],
           "replyOptions": []
         }

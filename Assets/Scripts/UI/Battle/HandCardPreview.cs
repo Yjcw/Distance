@@ -63,6 +63,7 @@ public readonly struct HandCardPreview
             effects.SequenceRoleWillTrigger = DraftQueueResolver.TriggersSequence(card, first, last);
             if (effects.SequenceRoleWillTrigger) AccumulateEffectDeltas(card.sequenceBonusEffects, ref effects);
         }
+        if (card.fusionRole == FusionRole.Empathy) effects.BonusDistanceDelta = ctx.EmpathyStep;
         Effects = effects;
     }
 

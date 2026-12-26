@@ -7,6 +7,7 @@ using System.Collections.Generic;
 /// </summary>
 public sealed class SessionContextModifier
 {
+    public bool PreferSpace;
     public int ContextTurnReduction;
     public int InitialBarrierReduction;
     public int BonusStability;
@@ -42,6 +43,35 @@ public sealed class SessionContext
     private Random rng;
     private int nextInstanceId = 1;
 
+    public const int HandLimit = 5;
+    public const int TurnLimit = 10;
+    public bool UsesFusion { get; private set; }
+    public bool ReadyForTruth => UsesFusion && Outcome == SessionOutcome.Ongoing && CurrentBarrier == 0 && CurrentDistance == 0;
+    public bool CanPlan => UsesFusion && Outcome == SessionOutcome.Ongoing && !ReadyForTruth && CurrentContextTurn > 0;
+    public int EmpathyStep { get; set; }
+    public int LiveCards => hand.Count + drawPile.Count + discardPile.Count;
+
+    public MessageSO PreviewFusion(int first, int second)
+    {
+        if (!CanPlan || first == second || first < 0 || second < 0 ||
+            first >= hand.Count || second >= hand.Count) return null;
+        var a = hand[first].Data.fusionRole;
+        var b = hand[second].Data.fusionRole;
+        if ((a != FusionRole.Express && a != FusionRole.Space) ||
+            (b != FusionRole.Express && b != FusionRole.Space)) return null;
+        return CaseConfig.FusionCard(a != b ? FusionRole.Empathy :
+            a == FusionRole.Space ? FusionRole.Listen : FusionRole.Confide);
+    }
+
+    public bool TryFuse(int first, int second)
+    {
+        var result = PreviewFusion(first, second);
+        if (result == null) return false;
+        hand.RemoveAt(Math.Max(first, second));
+        hand[Math.Min(first, second)] = new MessageInstance(nextInstanceId++, result);
+        return true;
+    }
+
     public SessionCaseSO CaseConfig { get; private set; }
     public int CurrentBarrier { get; private set; }
     public int MaxBarrier => CaseConfig != null ? CaseConfig.maxBarrier : 30;
@@ -54,15 +84,16 @@ public sealed class SessionContext
     public bool ZeroDistanceUnlocked => CurrentBarrier <= 0;
 
     public int CurrentTokens { get; private set; }
-    public int MaxTokens => CaseConfig != null ? CaseConfig.tokensPerTurn : 3;
+    public int MaxTokens => UsesFusion ? 3 : CaseConfig != null ? CaseConfig.tokensPerTurn : 3;
     public int PendingNextTurnBonusDraw { get; private set; }
     public int CurrentContextTurn { get; private set; }
-    public int BaseMaxContextTurns => CaseConfig != null ? CaseConfig.maxContextTurns : 0;
+    public int BaseMaxContextTurns => UsesFusion ? TurnLimit : CaseConfig != null ? CaseConfig.maxContextTurns : 0;
     public int ContextTurnReduction { get; private set; }
     public int MaxContextTurns
     {
         get
         {
+            if (UsesFusion) return TurnLimit;
             if (CaseConfig == null || CaseConfig.maxContextTurns <= 0) return 0;
             return Math.Max(1, CaseConfig.maxContextTurns - ContextTurnReduction);
         }
@@ -83,7 +114,7 @@ public sealed class SessionContext
     {
         get
         {
-            if (CaseConfig == null || CaseConfig.intentLoop == null || CaseConfig.intentLoop.Count == 0)
+            if (UsesFusion || CaseConfig == null || CaseConfig.intentLoop == null || CaseConfig.intentLoop.Count == 0)
                 return null;
             return CaseConfig.intentLoop[IntentCursor % CaseConfig.intentLoop.Count];
         }
@@ -92,6 +123,10 @@ public sealed class SessionContext
     public void Initialize(SessionCaseSO caseConfig, int? seed = null, SessionContextModifier modifier = null)
     {
         CaseConfig = caseConfig ?? throw new ArgumentNullException(nameof(caseConfig));
+        UsesFusion = caseConfig.UsesFusion;
+        EmpathyStep = 0;
+        bool preferSpace = modifier?.PreferSpace == true;
+        if (UsesFusion) modifier = null; // Fixed budget and deck. Only the preparation colour carries over.
         rng = seed.HasValue ? new Random(seed.Value) : new Random();
         nextInstanceId = 1;
 
@@ -119,7 +154,7 @@ public sealed class SessionContext
         CurrentBarrier = Math.Max(0, caseConfig.maxBarrier - barrierReduction);
         CurrentStability = MaxStability;
         CurrentDistance = ClampDistance(caseConfig.initialDistance + distanceShift);
-        CurrentTokens = caseConfig.tokensPerTurn;
+        CurrentTokens = MaxTokens;
         CurrentContextTurn = 0;
         IntentCursor = 0;
         Outcome = SessionOutcome.Ongoing;
@@ -132,7 +167,14 @@ public sealed class SessionContext
             {
                 MessageDeckEntry entry = caseConfig.starterMessages[i];
                 if (entry.message == null || entry.count <= 0) continue;
-                for (int copy = 0; copy < entry.count; copy++)
+                int copies = entry.count;
+                if (UsesFusion)
+                {
+                    if (entry.message.fusionRole == FusionRole.Space) copies = preferSpace ? 7 : 6;
+                    else if (entry.message.fusionRole == FusionRole.Express) copies = preferSpace ? 6 : 7;
+                    else continue;
+                }
+                for (int copy = 0; copy < copies; copy++)
                 {
                     drawPile.Add(new MessageInstance(nextInstanceId++, entry.message, copy));
                 }
@@ -192,7 +234,7 @@ public sealed class SessionContext
 
     public void AdjustStabilityRaw(int delta)
     {
-        CurrentStability = Math.Max(0, Math.Min(MaxStability, CurrentStability + delta));
+        if (!UsesFusion) CurrentStability = Math.Max(0, Math.Min(MaxStability, CurrentStability + delta));
     }
 
     public void SetDistanceClamped(int rawDistance)
@@ -258,7 +300,7 @@ public sealed class SessionContext
     public List<BattleBuffDescriptor> BuildPartnerBuffDescriptors()
     {
         List<BattleBuffDescriptor> list = new List<BattleBuffDescriptor>();
-        if (CaseConfig == null || CaseConfig.battleTraits == null) return list;
+        if (UsesFusion || CaseConfig == null || CaseConfig.battleTraits == null) return list;
 
         for (int i = 0; i < CaseConfig.battleTraits.Count; i++)
         {
@@ -393,6 +435,7 @@ public sealed class SessionContext
 
     public int DrawMessages(int count)
     {
+        if (UsesFusion) count = Math.Min(count, HandLimit - hand.Count);
         int drawn = 0;
         for (int i = 0; i < count; i++)
         {
@@ -416,7 +459,7 @@ public sealed class SessionContext
     /// <summary>心防归零后，将所有已满足条件且标记自动检索的核心草稿从抽/弃牌堆检索上手</summary>
     public int TryRetrieveReadyCoreDrafts()
     {
-        if (!ZeroDistanceUnlocked) return 0;
+        if (UsesFusion || !ZeroDistanceUnlocked) return 0;
 
         int retrieved = 0;
         retrieved += RetrieveFromPile(drawPile);
@@ -474,7 +517,7 @@ public sealed class SessionContext
                     break;
 
                 case SessionEffectType.ModifyStability:
-                    CurrentStability = Math.Max(0, Math.Min(MaxStability, CurrentStability + eff.amount));
+                    AdjustStabilityRaw(eff.amount);
                     break;
 
                 case SessionEffectType.ModifyDistance:
@@ -560,7 +603,7 @@ public sealed class SessionContext
         MessageSO data = hand[handIndex].Data;
         DistanceFitState fit = data.EvaluateFit(CurrentDistance, MaxDistance, CurrentBarrier);
         bool canAfford = CurrentTokens >= data.tokenCost;
-        bool canSend = fit != DistanceFitState.Locked && canAfford;
+        bool canSend = fit != DistanceFitState.Locked && canAfford && (!UsesFusion || CanPlan);
 
         int simBarrier = CurrentBarrier;
         int distDelta = 0;
@@ -609,6 +652,7 @@ public sealed class SessionContext
         PartnerIntentSO intent = CurrentIntent;
         bool isDanger = intent != null && intent.IsDanger(predictedDist, MaxDistance);
 
+        if (UsesFusion && data.fusionRole == FusionRole.Empathy) predictedDist = Math.Max(minAllowed, Math.Min(MaxDistance, CurrentDistance + EmpathyStep));
         return new MessagePreview
         {
             CanSend = canSend,

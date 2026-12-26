@@ -103,6 +103,8 @@ public class ContextCluePopup : CluePopupView
             string costNote = globalCost > 0 ? $"预计挂载占用 -{globalCost} 轮上下文" : "当前未占用额外上下文轮数";
             summaryText.text = $"已提取 {collected.Count} 条 · 已挂载 {mountedCount} 条 · {costNote}";
         }
+        if (boundCase == null || boundCase.UsesFusion)
+            summaryText.text = $"已提取 {collected.Count} 条 · 挂载 {mountedCount}/1 · 选择新线索会替换上一个准备 · 固定 10 轮";
         string currentSig = ContextClueManager.BuildMountedSignature(boundCase);
         applyRestartButton.gameObject.SetActive(boundIsInActiveBattle && boundCase != null && currentSig != boundAppliedSignature);
         int used = 0;
@@ -154,7 +156,7 @@ public class ContextCluePopup : CluePopupView
         {
             ShowFeedback(
                 nowMounted
-                    ? "已勾选挂载 · 点击上方「应用并重开本局」即可按新上下文窗口开战"
+                    ? "已勾选挂载 · 点击上方「应用并重开本局」即可按新配色开战"
                     : "已取消挂载 · 点击上方「应用并重开本局」或留待下局生效",
                 isWarning: false);
         }

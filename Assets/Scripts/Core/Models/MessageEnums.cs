@@ -62,7 +62,8 @@ public enum ClueBattleRuleType
     DisableAutoMergeForPacketBonus, // 关闭自动合并；改为每独立发出 1 条气泡，额外融化对方 ruleValue 点心防
     AbsorbGrayNoise,                // 允许灰雾杂讯与相邻基础色合并并自动消耗，额外融化对方 ruleValue 点心防
     MergeTokenRefund,               // 每次触发合并气泡后返还 ruleValue 点 Token
-    OpenerDrawBonus                 // 每回合首个气泡结算后下轮额外抽 ruleValue 张牌
+    OpenerDrawBonus,                 // 每回合首个气泡结算后下轮额外抽 ruleValue 张牌
+    PreferSpace, PreferExpress
 }
 
 /// <summary>战斗状态栏 Buff 来源类型（用于统一渲染双方胶囊与悬停卡）</summary>

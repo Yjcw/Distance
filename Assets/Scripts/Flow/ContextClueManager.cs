@@ -208,6 +208,7 @@ public static class ContextClueManager
     public static int ComputeEffectiveMaxContextTurns(SessionCaseSO caseConfig)
     {
         if (caseConfig == null || caseConfig.maxContextTurns <= 0) return 0;
+        if (caseConfig.UsesFusion) return SessionContext.TurnLimit;
         int cost = ComputeMountedTurnCost(caseConfig);
         return Mathf.Max(1, caseConfig.maxContextTurns - cost);
     }
@@ -259,6 +260,13 @@ public static class ContextClueManager
             }
         }
 
+        // One preparation at a time. Switching does not discard the collected interpretation.
+        foreach (string old in MountedOrder.ToArray())
+        {
+            MountedSet.Remove(old);
+            MountedOrder.Remove(old);
+            GameEventBus.Publish(new ContextClueMountChangedEvent(old, false, 0, 0));
+        }
         MountedSet.Add(key);
         MountedOrder.Add(key);
         nowMounted = true;
@@ -282,6 +290,12 @@ public static class ContextClueManager
             if (entry == null || !entry.AppliesToCase(caseConfig)) continue;
 
             appliedClues.Add(entry);
+            if (caseConfig.UsesFusion)
+            {
+                var choice = GetSelectedInterpretation(entry);
+                mod.PreferSpace = choice == null || choice.GetBattleRuleType() == ClueBattleRuleType.PreferSpace;
+                return mod;
+            }
             ClueInterpretationEntry interp = GetSelectedInterpretation(entry);
             if (interp != null)
             {

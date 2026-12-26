@@ -362,8 +362,17 @@ public static class ContextClueRegistry
         {
             for (int i = 0; i < entry.comments.Length; i++)
             {
-                if (entry.comments[i] != null)
-                    CollectClueIds(entry.comments[i].content, ids);
+                ExternalLinkComment c = entry.comments[i];
+                if (c == null) continue;
+                CollectClueIds(c.content, ids);
+                if (c.replies != null)
+                {
+                    for (int j = 0; j < c.replies.Length; j++)
+                    {
+                        if (c.replies[j] != null)
+                            CollectClueIds(c.replies[j].content, ids);
+                    }
+                }
             }
         }
         return ids;

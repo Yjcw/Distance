@@ -1,12 +1,15 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum FusionRole { None, Express, Space, Confide, Listen, Empathy, Truth }
+
 [CreateAssetMenu(fileName = "Msg_New", menuName = "Distance/Message Asset")]
 public class MessageSO : ScriptableObject
 {
     [Header("基础信息")]
     public string id = "new_message";
     public string displayName = "新消息";
+    public FusionRole fusionRole;
     public CardColor color = CardColor.Warm;
     public CardSequenceRole sequenceRole = CardSequenceRole.None;
     [Tooltip("过渡兼容字段（由 GameDataLoader 自动与 color 同步）")]

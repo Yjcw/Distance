@@ -85,6 +85,6 @@ public sealed class ContextClueRowView : MonoBehaviour
         summary.text = summaryBody;
         Color effectBg = activeInterp != null ? new Color(interpAccent.r, interpAccent.g, interpAccent.b, 0.13f) : AccentEmeraldBg;
         Color effectFg = activeInterp != null ? interpAccent : AccentEmeraldFg;
-        effect.Set(clue.FormatEffectSummary(selectedInterpId), effectBg, effectFg);
+        effect.Set(activeInterp == null ? "开局 6橙7绿" : clue.FormatEffectSummary(selectedInterpId), effectBg, effectFg);
     }
 }

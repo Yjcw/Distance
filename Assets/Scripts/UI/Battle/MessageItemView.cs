@@ -779,7 +779,12 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         Color accent = catColor;
         bool isActiveNow = false;
 
-        if (data.sequenceRole == CardSequenceRole.Bridge)
+        if (data.fusionRole == FusionRole.Listen)
+            text = "移出 1 张剩余手牌";
+        else if (data.fusionRole == FusionRole.Empathy)
+            text = boundDynamic.BonusDistanceDelta == 0 ? "停留 · 可改方向" :
+                boundDynamic.BonusDistanceDelta < 0 ? "靠近 1 · 可改方向" : "退远 1 · 可改方向";
+        else if (data.sequenceRole == CardSequenceRole.Bridge)
         {
             isActiveNow = !isLocked && (boundDynamic.CanMergeWithDraftTail || boundDynamic.MergeBonusWillTrigger);
             text = isActiveNow ? "✓ 桥接生效，连接相邻话术" : "桥接不同颜色的相邻话术";

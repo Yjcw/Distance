@@ -16,7 +16,7 @@ public sealed class PartnerTurnState : ISessionState
             : (hit ? intent.onHitEffects : intent.onMissEffects);
 
         SessionContext.EffectBatchDelta delta = ctx.ExecuteEffects(effects);
-        bool broken = ctx.CurrentStability <= 0;
+        bool broken = !ctx.UsesFusion && ctx.CurrentStability <= 0;
 
         ctx.LastPartnerTurnResult = new PartnerTurnResult
         {
@@ -28,7 +28,7 @@ public sealed class PartnerTurnState : ISessionState
             DistanceAfter = delta.DistanceAfter,
             InjectedCount = delta.InjectedCount,
             ConnectionBroken = broken,
-            Summary = BuildSummary(intent, hit, delta)
+            Summary = ctx.UsesFusion ? null : BuildSummary(intent, hit, delta)
         };
 
         if (broken)
