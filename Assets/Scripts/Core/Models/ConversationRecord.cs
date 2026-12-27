@@ -162,7 +162,7 @@ public sealed class ConversationRecord
         }
     }
 
-    public string AgentName => !string.IsNullOrWhiteSpace(StoryConfig?.agentName) ? StoryConfig.agentName : "AGENT";
+    public string AgentName => !string.IsNullOrWhiteSpace(StoryConfig?.agentName) ? StoryConfig.agentName : "我";
 
     public List<StoryReplyOption> VisibleReplies =>
         CurrentStoryNode?.replyOptions?.FindAll(option => option != null && StoryProgress.Allows(option.requiresKey));
@@ -393,9 +393,12 @@ public sealed class ConversationRecord
 
         if (!string.IsNullOrWhiteSpace(CaseConfig.briefingText))
         {
-            chatHistory.Add(new ChatLogEntry(ChatSenderRole.System, "任务简报", CaseConfig.briefingText));
+            string briefing = CaseConfig.briefingText;
+            if (CaseConfig.UsesFusion && StateMachine.Context.MaxContextTurns != CaseConfig.maxContextTurns)
+                briefing = briefing.Replace($"{CaseConfig.maxContextTurns} 轮内", $"{StateMachine.Context.MaxContextTurns} 轮内");
+            chatHistory.Add(new ChatLogEntry(ChatSenderRole.System, "任务简报", briefing));
             if (string.IsNullOrWhiteSpace(LastPreviewText))
-                LastPreviewText = CaseConfig.briefingText;
+                LastPreviewText = briefing;
         }
 
         if (appliedBattleClues.Count > 0)
@@ -427,7 +430,7 @@ public sealed class ConversationRecord
                 }
             }
 
-            string turnDesc = CaseConfig.UsesFusion ? "局前准备 · 固定 10 轮" : StateMachine.Context.BaseMaxContextTurns > 0
+            string turnDesc = CaseConfig.UsesFusion ? $"已带入「{appliedBattleClues[0].DisplayTitle}」" : StateMachine.Context.BaseMaxContextTurns > 0
                 ? $"上下文窗口 {StateMachine.Context.BaseMaxContextTurns} → {StateMachine.Context.MaxContextTurns} 轮"
                 : $"已载入 {appliedBattleClues.Count} 条情报";
             chatHistory.Add(new ChatLogEntry(
@@ -516,7 +519,7 @@ public sealed class ConversationRecord
         if (updatePreview && !content.StartsWith("——"))
         {
             string preview = ExternalLinkRegistry.FormatPreviewText(content);
-            LastPreviewText = role == ChatSenderRole.Agent ? $"[{(AgentName == "AGENT" ? "Agent" : AgentName)}] {preview}" : preview;
+            LastPreviewText = role == ChatSenderRole.Agent ? $"[{AgentName}] {preview}" : preview;
         }
 
         if (updatePreview && !isCurrentlyOpen && role != ChatSenderRole.Agent && !content.StartsWith("——"))

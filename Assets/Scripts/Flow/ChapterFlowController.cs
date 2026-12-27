@@ -59,10 +59,14 @@ public class ChapterFlowController : MonoBehaviour
         {
             sessionController.ShowMainMenu(() =>
             {
-                if (this != null && currentStage != null && currentStage.stageId == "stage_01_prologue")
+                if (this == null) return;
+                FindFirstObjectByType<GameFeedbackRouter>()?.BeginMusic();
+                if (currentStage != null && currentStage.stageId == "stage_01_prologue")
                     sessionController.PlayPrologueBoot(currentStage);
             });
         }
+        else if (currentStage != null)
+            FindFirstObjectByType<GameFeedbackRouter>()?.BeginMusic();
     }
 
     [ContextMenu("调试：重新加载 JSON 配置并重开")]
@@ -99,7 +103,7 @@ public class ChapterFlowController : MonoBehaviour
         }
 
         if (!string.IsNullOrWhiteSpace(stage.storyStartTime) || !string.IsNullOrWhiteSpace(stage.storyDate))
-            GameClockService.SetStoryClock(stage.storyStartTime, stage.storyDate);
+            GameClockService.SetStoryClock(stage.storyStartTime, stage.storyDate, forwardOnly: !clearExistingConversations);
         else
             GameClockService.ApplyDefaultForStageId(stage.stageId);
 
@@ -205,11 +209,7 @@ public class ChapterFlowController : MonoBehaviour
         if (rule == null || rule.actions == null || sessionController == null) return;
 
         // 场间跳时只向前走。久停在页面上时不要把时钟拨回过去。
-        if (!string.IsNullOrWhiteSpace(rule.storyTime) &&
-            System.DateTime.TryParseExact(currentStage.storyDate + " " + rule.storyTime, "yyyy/MM/dd HH:mm",
-                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var target) &&
-            target > GameClockService.CurrentDateTime)
-            GameClockService.SetStoryClock(rule.storyTime, currentStage.storyDate);
+        GameClockService.AdvanceStoryEvent(currentStage.storyDate, currentStage.storyStartTime, rule.storyTime);
         StoryProgress.Mark(rule.unlockKey);
 
         for (int i = 0; i < rule.actions.Count; i++)

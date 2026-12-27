@@ -3,7 +3,7 @@ using System.Collections.Generic;
 /// <summary>一次结算内按发生先后记录移牌。弃置后立即洗回并重抽，仍然是同一个实例。</summary>
 internal sealed class CardTransfers
 {
-    internal enum Kind { Starter, Fuse, Discard, Exhaust, Recycle, Draw, Discover }
+    internal enum Kind { Starter, Fuse, Discard, Exhaust, Recycle, Draw, Discover, Inject }
 
     internal readonly struct Step
     {

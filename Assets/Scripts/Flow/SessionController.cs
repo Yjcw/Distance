@@ -130,6 +130,12 @@ public class SessionController : MonoBehaviour
         Keyboard kb = Keyboard.current;
         if (kb == null) return;
 
+        if (MainMenuView.GameSettingsOpen)
+        {
+            if (kb.escapeKey.wasPressedThisFrame) MainMenuView.CloseGameSettings();
+            return;
+        }
+
         if (IsTypingInInputField())
         {
             if (kb.escapeKey.wasPressedThisFrame && EventSystem.current != null)
@@ -156,12 +162,14 @@ public class SessionController : MonoBehaviour
             return;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (kb.nKey.wasPressedThisFrame)
         {
             if (IsOpeningProtected) return;
             TriggerDemoIncomingMessage();
             return;
         }
+#endif
 
 #if UNITY_EDITOR
         if (kb.f8Key.wasPressedThisFrame && !IsPartnerTyping)
@@ -172,12 +180,14 @@ public class SessionController : MonoBehaviour
 #endif
         if (ActiveConversation == null) return;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (kb.f9Key.wasPressedThisFrame && !IsPartnerTyping && ActiveConversation.Mode == ConversationMode.Battle)
         {
             if (GuardOpeningProtection()) return;
             DebugForceWinCurrentBattle();
             return;
         }
+#endif
 
         if (kb.rKey.wasPressedThisFrame && ActiveConversation.Mode == ConversationMode.Battle)
         {
@@ -796,8 +806,8 @@ public class SessionController : MonoBehaviour
             case PlanMode.Drop:
                 if (ctx.MaxDiscardPerTurn > 0 && drops.Count >= ctx.MaxDiscardPerTurn)
                     hudView.ShowHudToast($"本轮最多弃置 {ctx.MaxDiscardPerTurn} 张手牌");
-                else if (PreviewPlan(draftQueueHandIndices).RemainingTokens < ctx.DiscardTokenCost)
-                    hudView.ShowHudToast($"每弃一张需预留 {ctx.DiscardTokenCost} 费");
+                else if (PreviewPlan(draftQueueHandIndices).RemainingTokens < ctx.NextDropCost(drops.Count))
+                    hudView.ShowHudToast($"再弃一张需预留 {ctx.NextDropCost(drops.Count)} 费");
                 else drops.Add(i);
                 break;
             case PlanMode.Consume:
@@ -824,8 +834,12 @@ public class SessionController : MonoBehaviour
             ? (ctx.EffectiveHandLimit > 0 ? $"留牌跨轮保留，下轮补至 {ctx.EffectiveHandLimit} 张" : $"留牌跨轮保留，下轮补至 {ctx.HandDrawCount} 张")
             : (ctx.DiscardHandOnEndTurn ? $"回合末弃光手牌，下轮抽 {ctx.HandDrawCount} 张" : $"留牌跨轮保留，下轮抽 {ctx.HandDrawCount} 张");
         string dropCostHint = ctx.DiscardTokenCost == 0 ? "弃牌免费" : $"每弃一张花 {ctx.DiscardTokenCost} 费";
+        if (ctx.FirstDropSaving > 0) dropCostHint = $"首张弃牌省 {ctx.FirstDropSaving} 费";
         string title = $"预计余费 {p.RemainingTokens} / {ctx.MaxTokens}    ·    {drawRuleHint}";
         string detail = $"点击手牌排队 · 可免费融合两张基础牌 · {dropCostHint}";
+        if (ctx.NoiseIndex >= 0)
+            title = $"预计余费 {p.RemainingTokens} / {ctx.MaxTokens} · " +
+                (listen ? "倾听已入队，本轮可化解顾虑" : "妈妈还想叮嘱几句 · 发送倾听可避免顾虑");
         if (empathy) detail = $"共情将{direction} · 点击「{direction}」切换方向";
         if (drops.Count > 0) detail = $"弃置 {Names(drops)} · 下轮补牌";
         if (listen && consumeIndex.HasValue)
@@ -850,11 +864,23 @@ public class SessionController : MonoBehaviour
                 var card = ctx.PreviewFusion(materials[0], materials[1]);
                 if (card != null)
                 {
-                    title = $"{Names(materials)} → {card.displayName}（发送 {card.tokenCost} 费） · 本场保留";
+                    title = $"{Names(materials)} → {card.displayName}（发送 {card.tokenCost} 费） · 牌组 {ctx.LiveCards} → {ctx.LiveCards - 1} 张";
                     int d = p.PredictedDistance;
                     bool sweet = card.EvaluateFit(d,ctx.MaxDistance,p.PredictedBarrierAfter) == DistanceFitState.SweetSpot;
                     detail = $"{card.effectSummary} · 队尾距离 {d}{(sweet ? " ★契合" : "")}" +
                         (p.RemainingTokens < card.tokenCost ? " · 余费不足，可留牌" : " · 确认后替换素材");
+                    // 两张一费牌全用掉时，余下的一费可能只能用来整理手牌。
+                    if (card.tokenCost > 1 && ctx.Hand.Count > 2)
+                    {
+                        bool keepsCheapCard = false;
+                        for (int i = 0; i < ctx.Hand.Count; i++)
+                        {
+                            if (materials.Contains(i) || ctx.Hand[i].Data.tokenCost != 1) continue;
+                            keepsCheapCard = true;
+                            break;
+                        }
+                        if (!keepsCheapCard) detail = $"{card.effectSummary} · 融合后手里没有 1 费牌了";
+                    }
                 }
             }
         }
@@ -865,7 +891,8 @@ public class SessionController : MonoBehaviour
             var lines = ctx.CaseConfig.ResolveAgentLines(truthCard);
             detail = (lines == null ? null : Array.Find(lines, line => !string.IsNullOrEmpty(line)))
                 ?? truthCard?.displayName ?? "真心已准备好";
-            hudView.ShowTruthLine(detail);
+            ChatMarkupHelper.TryExtractSystem(detail, out var truthText);
+            hudView.ShowTruthLine(truthText);
             detail = "准备好后，点击「发送真心」。";
         }
         if (ctx.Outcome == SessionOutcome.Completed) { title = "真心已送达"; detail = "本场对话已完成"; }
@@ -896,6 +923,11 @@ public class SessionController : MonoBehaviour
         if (handIndex < 0 || handIndex >= ctx.Hand.Count || ctx.Hand[handIndex]?.Data == null) return;
 
         if (ctx.UsesFusion && PickPlanCard(handIndex)) return;
+        if (ctx.UsesFusion && ctx.Hand[handIndex].Data.color == CardColor.Gray)
+        {
+            hudView.ShowHudToast("顾虑不能发送 · 选择「弃置」或用「倾听」消耗它");
+            return;
+        }
         int existingPos = draftQueueHandIndices.IndexOf(handIndex);
         if (existingPos >= 0)
         {
@@ -1010,7 +1042,13 @@ public class SessionController : MonoBehaviour
         if (!commitRes.Success) return;
         if (commitRes.PacketResults.Count == 0)
         {
-            AppendActiveSystemNotice($"整理手牌 · 弃置 {drops.Count} 张");
+            AppendActiveSystemNotice("整理手牌 · " + commitRes.Summary);
+            if (!string.IsNullOrEmpty(commitRes.PartnerTurnResult?.Reply))
+            {
+                StartDraftCommitSequence(targetConv, commitRes, ctx.Outcome == SessionOutcome.Ongoing,
+                    ctx.CurrentContextTurn, committedTurn, changes);
+                return;
+            }
             ResetInteractionSelection();
             if (changes != null) Cards.BeginTurn(changes);
             PlayCardAction(changes != null ? FinishCardTurn(ctx) : null, () =>
@@ -1118,7 +1156,7 @@ public class SessionController : MonoBehaviour
             if (!partnerTurnDelivered && commitRes.PartnerTurnResult != null)
             {
                 PartnerTurnResult pr = commitRes.PartnerTurnResult;
-                string intentReply = pr.Intent != null ? (pr.Hit ? pr.Intent.hitReplyLine : pr.Intent.missReplyLine) : null;
+                string intentReply = pr.Reply;
                 if (!string.IsNullOrWhiteSpace(intentReply))
                     AppendChatToRecord(targetConv, ChatSenderRole.Partner, targetConv.DisplayName, intentReply);
                 if (!string.IsNullOrWhiteSpace(pr.Summary))
@@ -1196,7 +1234,7 @@ public class SessionController : MonoBehaviour
         if (commitRes.PartnerTurnResult != null)
         {
             PartnerTurnResult pr = commitRes.PartnerTurnResult;
-            string intentReply = pr.Intent != null ? (pr.Hit ? pr.Intent.hitReplyLine : pr.Intent.missReplyLine) : null;
+            string intentReply = pr.Reply;
             if (!string.IsNullOrWhiteSpace(intentReply))
             {
                 yield return RunSinglePartnerTypingLine(targetConv, targetConv.DisplayName, intentReply, 0.42f);
@@ -1364,9 +1402,7 @@ public class SessionController : MonoBehaviour
         try { partnerRes = StateMachine.EndAgentTurn(); }
         finally { ctx.EndTransfers(); }
 
-        string reply = partnerRes != null && partnerRes.Intent != null
-            ? (partnerRes.Hit ? partnerRes.Intent.hitReplyLine : partnerRes.Intent.missReplyLine)
-            : null;
+        string reply = partnerRes?.Reply;
         string summary = partnerRes != null ? partnerRes.Summary : null;
         bool isOngoing = StateMachine.Context.Outcome == SessionOutcome.Ongoing;
         int nextTurn = StateMachine.Context.CurrentContextTurn;
@@ -1801,6 +1837,12 @@ public class SessionController : MonoBehaviour
             if (rec.RecallPartnerLine(original, sender) && ActiveConversation == rec && hudView != null)
                 hudView.LoadChatHistory(rec.ChatHistory, true);
         }
+        else if (ChatMarkupHelper.TryExtractSystem(plain, out var notice))
+        {
+            ChatMarkupHelper.TryExtractFocus(notice, out var body, out _);
+            AppendChatToRecord(rec, ChatSenderRole.System, string.Empty, body);
+            if (ActiveConversation == rec) ApplyTutorialFocusFromLine(notice);
+        }
         else if (plain.StartsWith("[[agent]]", StringComparison.Ordinal))
             AppendChatToRecord(rec, ChatSenderRole.Agent, rec.AgentName, plain.Substring(9), ChatDeliveryState.Read);
         else
@@ -1895,6 +1937,7 @@ public class SessionController : MonoBehaviour
             }
 
             if (lineAfterDelay.StartsWith("[[recall:", StringComparison.Ordinal) ||
+                lineAfterDelay.StartsWith(ChatMarkupHelper.SystemPrefix, StringComparison.Ordinal) ||
                 lineAfterDelay.StartsWith("[[agent]]", StringComparison.Ordinal))
             {
                 DeliverScriptLine(targetConv, senderName, lines[i]);

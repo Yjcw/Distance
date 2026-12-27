@@ -25,6 +25,6 @@ public sealed class CluePill
     {
         bg.color = turns > 0 ? AccentAmberBg : AccentEmeraldBg;
         text.color = turns > 0 ? AccentAmberFg : AccentEmeraldFg;
-        text.text = turns > 0 ? $"-{turns} 轮上下文" : "0 轮消耗";
+        text.text = turns > 0 ? $"-{turns} 轮上下文" : "不占轮次";
     }
 }

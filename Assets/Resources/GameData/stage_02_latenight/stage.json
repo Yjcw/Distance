@@ -1,63 +1,101 @@
 {
   "stageId": "stage_02_latenight",
-  "stageTitle": "第二阶段 · 深夜来信",
+  "stageTitle": "第二阶段 · 电梯里的信号",
   "storyStartTime": "23:30",
   "storyDate": "2033/05/20",
-  "nextStageId": "",
+  "nextStageId": "stage_03_dawn",
   "initialConversations": [],
   "eventRules": [
     {
-      "ruleName": "阶段2开场",
+      "ruleName": "晨光 · 电梯信号一回来蹦出一排我妈",
       "triggerType": "OnStageStart",
       "triggerOnce": true,
-      "delaySeconds": 1,
+      "delaySeconds": 1.0,
       "actions": [
         {
-          "actionType": "PushMessage",
+          "actionType": "SwitchConversationMode",
           "targetConversationId": "client_chenguang",
-          "senderName": "委托人 · 晨光",
-          "messageText": "还在吗？刚到家。跟小林在楼下绕了三圈。刚才电梯里信号一回来，蹦出来一排我妈。"
+          "targetMode": "StoryChat",
+          "targetStoryId": "story_s2_chenguang_mom"
         }
       ]
     },
     {
-      "ruleName": "阶段2开场：左侧弹出妈妈深夜来信（5格轨道+杂讯转化）",
-      "triggerType": "OnStageStart",
+      "ruleName": "晨光确认后，接通妈妈深夜来信",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "client_chenguang",
+      "triggerFlag": "mom_accepted",
       "triggerOnce": true,
-      "delaySeconds": 1.2,
+      "delaySeconds": 0.8,
+      "storyTime": "23:42",
       "actions": [
         {
           "actionType": "PopConversation",
           "conversationEntry": {
             "conversationId": "case_mom",
-            "contactName": "深夜来信 · 妈妈",
-            "initialMode": "Battle",
+            "contactName": "老妈",
+            "initialMode": "StoryChat",
+            "storyId": "story_s2_mom_intro",
             "battleCaseId": "case_mom",
-            "openingMessageOverride": "这么晚还没睡吗？今天降温了，突然想问问你最近过得好不好。",
             "markUnreadOnAppear": true
           }
         }
       ]
     },
     {
-      "ruleName": "妈妈对战胜利：归档只读并推送温暖尾声",
+      "ruleName": "妈妈对战胜利：归档只读并留下排骨汤约定",
       "triggerType": "OnBattleWon",
       "triggerConversationId": "case_mom",
       "triggerOnce": true,
-      "delaySeconds": 0.2,
+      "delaySeconds": 1.0,
       "actions": [
         {
           "actionType": "SwitchConversationMode",
           "targetConversationId": "case_mom",
           "targetMode": "ReadOnly",
-          "targetReadOnlyHint": "本次深夜沟通已达成理解 · 可随时回顾聊天记录",
-          "messageText": "听到你这么说，妈妈就放心了。早点休息，别太累着自己。"
-        },
+          "targetReadOnlyHint": "深夜对话已结束 · 周日回家喝排骨汤",
+          "messageText": "行，明早我去菜市场买新鲜排骨。快去洗澡睡觉，不准再熬夜了。"
+        }
+      ]
+    },
+    {
+      "ruleName": "晨光 · 挂完电话后的回信",
+      "triggerType": "OnBattleWon",
+      "triggerConversationId": "case_mom",
+      "triggerOnce": true,
+      "delaySeconds": 2.8,
+      "storyTime": "00:18",
+      "actions": [
         {
-          "actionType": "PushMessage",
+          "actionType": "SwitchConversationMode",
           "targetConversationId": "client_chenguang",
-          "senderName": "委托人 · 晨光",
-          "messageText": "今晚两场对话都顺利传达了真心，真的非常感谢你！"
+          "targetMode": "StoryChat",
+          "targetStoryId": "story_s2_mom_after"
+        }
+      ]
+    },
+    {
+      "ruleName": "妈妈朋友圈 · 周日回家喝汤楼中楼",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "client_chenguang",
+      "triggerFlag": "mom_done",
+      "triggerOnce": true,
+      "delaySeconds": 1.6,
+      "storyTime": "00:26",
+      "unlockKey": "mom_sunday_soup",
+      "actions": []
+    },
+    {
+      "ruleName": "深夜归档后推进至破晓终章",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "client_chenguang",
+      "triggerFlag": "mom_done",
+      "triggerOnce": true,
+      "delaySeconds": 6.5,
+      "actions": [
+        {
+          "actionType": "AdvanceToNextStage",
+          "overrideNextStageId": "stage_03_dawn"
         }
       ]
     }

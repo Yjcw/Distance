@@ -73,6 +73,9 @@ public class SessionCaseSO : ScriptableObject
     public string discoveryKey;
     public string discoveryMessageId;
     public int discoveryTurn;
+    public string noiseMessageId;
+    public int[] noiseTurns;
+    public string[] noiseReplies;
     [TextArea(2, 4)] public string briefingText;
 
     [Header("联系人与左侧会话列表展示")]

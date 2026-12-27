@@ -25,6 +25,16 @@ public static class ChatMarkupHelper
         public bool LockOutside;
     }
 
+    // 剧本和真心牌的内部通知，不作为会话双方说出口的台词。
+    public const string SystemPrefix = "[[system]]";
+
+    public static bool TryExtractSystem(string text, out string body)
+    {
+        bool system = text != null && text.StartsWith(SystemPrefix, StringComparison.Ordinal);
+        body = system ? text.Substring(SystemPrefix.Length).TrimStart() : text;
+        return system;
+    }
+
     private const string HesitatePrefix = "[[hesitate";
     private const string DelayPrefix = "[[delay:";
     private const string FocusPrefix = "[[focus:";
@@ -185,7 +195,8 @@ public static class ChatMarkupHelper
     public static string StripHesitationTag(string rawText)
     {
         TryExtractDelay(rawText, out string noDelay, out _);
-        TryExtractFocus(noDelay, out string noFocus, out _);
+        TryExtractSystem(noDelay, out string body);
+        TryExtractFocus(body, out string noFocus, out _);
         TryExtractHesitation(noFocus, out string stripped, out _, out _);
         return stripped;
     }

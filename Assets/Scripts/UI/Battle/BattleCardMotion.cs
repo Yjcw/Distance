@@ -512,7 +512,12 @@ internal sealed class BattleCardMotion
         {
             foreach (var step in moves.Steps)
             {
-                if (step.Action == Kind.Discover)
+                if (step.Action == Kind.Inject)
+                {
+                    moves.Draw.Add(step.Card);
+                    Counts();
+                }
+                else if (step.Action == Kind.Discover)
                 {
                     discovered = step.Card;
                     next += .045f;

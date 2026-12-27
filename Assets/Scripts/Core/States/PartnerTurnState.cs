@@ -31,6 +31,8 @@ public sealed class PartnerTurnState : ISessionState
             Summary = ctx.UsesFusion ? null : BuildSummary(intent, hit, delta)
         };
 
+        ctx.ResolveNoise(ctx.LastPartnerTurnResult);
+
         if (broken)
         {
             machine.TransitionTo(new SessionEndedState(SessionOutcome.Failed, SessionFailReason.ConnectionBroken));

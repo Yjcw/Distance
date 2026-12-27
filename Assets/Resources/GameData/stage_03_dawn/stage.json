@@ -1,0 +1,111 @@
+{
+  "stageId": "stage_03_dawn",
+  "stageTitle": "终章 · 旧站台与破晓",
+  "storyStartTime": "04:20",
+  "storyDate": "2033/05/21",
+  "nextStageId": "",
+  "initialConversations": [],
+  "eventRules": [
+    {
+      "ruleName": "凌晨四点二十 · Administrator 派发最后一单",
+      "triggerType": "OnStageStart",
+      "triggerOnce": true,
+      "delaySeconds": 1.0,
+      "actions": [
+        {
+          "actionType": "SwitchConversationMode",
+          "targetConversationId": "guide_admin",
+          "targetMode": "StoryChat",
+          "targetStoryId": "story_s3_admin_dawn"
+        }
+      ]
+    },
+    {
+      "ruleName": "接通高明 · 001号标红委托",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "guide_admin",
+      "triggerFlag": "dawn_case_ready",
+      "triggerOnce": true,
+      "delaySeconds": 1.0,
+      "storyTime": "04:26",
+      "actions": [
+        {
+          "actionType": "PopConversation",
+          "conversationEntry": {
+            "conversationId": "client_gaoming",
+            "contactName": "高明",
+            "initialMode": "StoryChat",
+            "storyId": "story_s3_gaoming",
+            "markUnreadOnAppear": true
+          }
+        }
+      ]
+    },
+    {
+      "ruleName": "高明确认后，接通许静（旧站台）",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "client_gaoming",
+      "triggerFlag": "xujing_accepted",
+      "triggerOnce": true,
+      "delaySeconds": 0.9,
+      "storyTime": "04:38",
+      "actions": [
+        {
+          "actionType": "PopConversation",
+          "conversationEntry": {
+            "conversationId": "case_xujing",
+            "contactName": "静静",
+            "initialMode": "StoryChat",
+            "storyId": "story_s3_xujing_intro",
+            "battleCaseId": "case_xujing",
+            "markUnreadOnAppear": true
+          }
+        }
+      ]
+    },
+    {
+      "ruleName": "断开辅助 · 把键盘还给高明",
+      "triggerType": "OnBattleWon",
+      "triggerConversationId": "case_xujing",
+      "triggerOnce": true,
+      "delaySeconds": 0.8,
+      "storyTime": "05:24",
+      "actions": [
+        {
+          "actionType": "SwitchConversationMode",
+          "targetConversationId": "case_xujing",
+          "targetMode": "StoryChat",
+          "targetStoryId": "story_s3_xujing_finale"
+        }
+      ]
+    },
+    {
+      "ruleName": "破晓回响 · 解锁避雷帖 38F 05:32 回复",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "case_xujing",
+      "triggerFlag": "dawn_finale_done",
+      "triggerOnce": true,
+      "delaySeconds": 1.2,
+      "storyTime": "05:32",
+      "unlockKey": "dawn_station",
+      "actions": []
+    },
+    {
+      "ruleName": "05:35 破晓谢幕 · Administrator 最终来信",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "case_xujing",
+      "triggerFlag": "dawn_finale_done",
+      "triggerOnce": true,
+      "delaySeconds": 3.0,
+      "storyTime": "05:35",
+      "actions": [
+        {
+          "actionType": "SwitchConversationMode",
+          "targetConversationId": "guide_admin",
+          "targetMode": "StoryChat",
+          "targetStoryId": "story_s3_admin_epilogue"
+        }
+      ]
+    }
+  ]
+}

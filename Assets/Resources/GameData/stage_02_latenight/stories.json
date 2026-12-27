@@ -1,3 +1,142 @@
 {
-  "stories": []
+  "stories": [
+    {
+      "storyId": "story_s2_chenguang_mom",
+      "defaultContactName": "晨光",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "还在吗？刚到家。跟小林牵着手在楼下绕了三圈。",
+            "[[delay:0.9]]刚才电梯里信号一回来，蹦出来一排我妈。",
+            "三条文字、一条暴雨新闻、一条五十八秒的语音，还有一条刚撤回的。",
+            "[[delay:1.2]]她十点多还发了条动态，我扫了一眼没敢点进去，你帮我看看底下写了啥。",
+            "[[link:social_mom_balcony]]"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "你怕一接，她又要念叨你熬夜加班？",
+              "nextNodeId": "habit"
+            },
+            {
+              "replyText": "那条五十八秒语音你点开了吗？",
+              "nextNodeId": "voice"
+            }
+          ]
+        },
+        {
+          "nodeId": "habit",
+          "partnerLines": [
+            "对。每次一说累，她第一句准是“谁让你平时不早点睡”。",
+            "[[hesitate]]久了以后，我回她就永远只剩四个字：挺好的，别操心。",
+            "可我其实知道，她一到下雨天就整宿盯着中环的天气预报。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "这次别只回“挺好的”，我陪你把话接住。",
+              "nextNodeId": "ready"
+            }
+          ]
+        },
+        {
+          "nodeId": "voice",
+          "partnerLines": [
+            "没敢外放。小林刚进浴室，我怕一放出来满屋都是中气十足的数落。",
+            "[[hesitate]]主要是我上周回了她一句“看加班”，现在确实有点心虚。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "放心，先听完她想说什么，我帮你把节奏稳住。",
+              "nextNodeId": "ready"
+            }
+          ]
+        },
+        {
+          "nodeId": "ready",
+          "partnerLines": [
+            "行。她又在输入了。",
+            "[[delay:0.8]]我先把窗子关上。你帮我把对话接通吧。"
+          ],
+          "replyOptions": [],
+          "onExitFlag": "mom_accepted",
+          "readOnlyHintWhenNoOptions": "已接通妈妈 · 可回看动态里的细节"
+        }
+      ]
+    },
+    {
+      "storyId": "story_s2_mom_intro",
+      "defaultContactName": "老妈",
+      "agentName": "晨光",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "[[link:news_520_storm_city]]",
+            "[[delay:0.9]]刚刷到新闻说你们中环水都淹到脚脖子了。到家没有？",
+            "[[delay:1.1]]这都十一点半了还亮着绿点，是不是又点外卖凑合的？"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "刚进门，没淋着，今晚跟小林一块回来的。",
+              "nextNodeId": "nag"
+            },
+            {
+              "replyText": "妈，你十点那条动态没设成仅自己可见，二姨和我都看见了。",
+              "nextNodeId": "busted",
+              "requiresKey": "read_mom_parcel"
+            }
+          ]
+        },
+        {
+          "nodeId": "busted",
+          "partnerLines": [
+            "[[delay:0.8]]哎呀这破手机！我明明点的是锁头那个图标！",
+            "[[hesitate]]你少翻我手机动态。我是顺手记个事儿，又没说要给你寄。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "好，我不提箱子。我真到家了，没淋湿。",
+              "nextNodeId": "nag"
+            }
+          ]
+        },
+        {
+          "nodeId": "nag",
+          "partnerLines": [
+            "没淋湿就好。鞋子湿没湿？袜子脱了泡个脚，别以为年轻就瞎扛。",
+            "[[delay:0.9]]我早就叫你办公桌底下多放把伞，从来不听。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "嗯，我刚换好干衣服，你别急着睡，再跟我聊两句。",
+              "nextNodeId": "",
+              "enterBattleCaseId": "case_mom"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "storyId": "story_s2_mom_after",
+      "playInBackground": true,
+      "defaultContactName": "晨光",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "聊完了。我妈刚才在语音里一直念叨“哪有嫌重，同城快递才十二块钱”。",
+            "[[delay:1.0]]小林洗完澡出来，听见我说周日回家喝汤，非让我顺手打包两斤腊肉回来。",
+            "[[delay:1.2]]对了，刚刷手机翻到这篇专栏，觉得写得还挺像你今晚帮我做的事：[[link:article_emotional_boundary]]",
+            "[[delay:1.4]]明早真得爬起来，我先睡了。谢谢啊，2.0。"
+          ],
+          "replyOptions": [],
+          "onExitFlag": "mom_done",
+          "readOnlyHintWhenNoOptions": "晨光的深夜委托已全部完成 · 可回看妈妈的动态评论"
+        }
+      ]
+    }
+  ]
 }

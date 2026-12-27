@@ -222,11 +222,12 @@
     },
     {
       "id": "s2_mom_noise",
-      "displayName": "敷衍与顾虑（杂讯）",
+      "displayName": "顾虑",
+      "color": "Gray",
       "category": "Noise",
       "iconResourcePath": "UI/MessageIcons/Icon_Msg_Noise",
       "tokenCost": 1,
-      "effectSummary": "情绪杂讯：消耗 1 Token 清除移出本局，或留待「语义转化」卡一键转化破防",
+      "effectSummary": "不能发送或融合。弃置或用倾听消耗，永久移出本场。",
       "playableZone": {
         "kind": "Any"
       },
@@ -241,11 +242,38 @@
       "backlashEffects": [],
       "exhaustOnSend": true,
       "agentLines": [
-        "（深呼吸，把差点脱口而出的“别操心了”默默删掉）"
+        "又想回一句“别操心了”……"
       ],
       "partnerSweetReply": "",
       "partnerNormalReply": "（你咽下了敷衍的话，对话没有进一步僵化）",
       "partnerBacklashReply": ""
+    },
+    {
+      "id": "s2_mom_parcel",
+      "displayName": "那箱防风伞",
+      "color": "Insight",
+      "fusionRole": "None",
+      "tokenCost": 1,
+      "exhaustOnSend": true,
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Resonate",
+      "effectSummary": "靠近1 · 破防5 · 发送后消耗",
+      "agentLines": [
+        "箱子别拆了。周日我回去拎，顺便把那把大号防风伞拿回来。"
+      ],
+      "partnerNormalReply": "……谁说给你买的！超市凑满减顺手带的！",
+      "playableZone": {
+        "kind": "Any"
+      },
+      "normalEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -5
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": -1
+        }
+      ]
     }
   ]
 }

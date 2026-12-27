@@ -35,14 +35,19 @@ public class ClueInterpretationModal : CluePopupView
         boundSourceLinkId = !string.IsNullOrWhiteSpace(sourceLinkId) ? sourceLinkId : entry.sourceLinkId;
         boundActiveCase = activeCase;
         Open();
-        titleText.text = $"选择语义解读视角 · {entry.DisplayTitle}";
-        sourceText.text = string.IsNullOrWhiteSpace(boundSourceLabel)
-                ? "同一段话在不同解读下会触发截然不同的对战规则 · 后续可在上下文库随时切换"
-                : $"摘自：{boundSourceLabel}  ·  同一段话可择一视角解读，后续可在「上下文」随时切换";
+        titleText.text = $"选择战斗加成 · {entry.DisplayTitle}";
+        sourceText.text = $"{boundSourceLabel}  ·  {entry.ScopeLabel}  ·  收录后可在「上下文」切换解读";
         quoteText.text = $"“{(string.IsNullOrWhiteSpace(entry.quote) ? entry.DisplayTitle : entry.quote.Trim())}”";
-        footerHintText.text = ContextClueManager.IsMounted(entry.id)
-                ? "当前线索已挂载 · 切换视角后可在对战中重新应用"
-                : "点击任一解读卡即完成收录 · 按 Esc 取消";
+        bool mounted = ContextClueManager.IsMounted(entry.id);
+        if (autoMountToggle != null)
+        {
+            autoMountToggle.SetIsOnWithoutNotify(mounted || ContextClueManager.MountedCount == 0);
+            autoMountToggle.interactable = !mounted;
+            var label = autoMountToggle.GetComponentInChildren<Text>(true);
+            if (label) label.text = mounted ? "已选作战斗加成" : ContextClueManager.MountedCount > 0
+                ? "替换当前战斗加成" : "收录并带入对战";
+        }
+        footerHintText.text = "选择解读即可收录 · 下次开战或重开生效";
 
         bool alreadyCollected = ContextClueManager.IsCollected(boundEntry.id);
         string currentInterpId = alreadyCollected ? ContextClueManager.GetSelectedInterpretationId(boundEntry.id) : string.Empty;

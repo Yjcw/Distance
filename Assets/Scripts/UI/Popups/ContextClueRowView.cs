@@ -53,10 +53,9 @@ public sealed class ContextClueRowView : MonoBehaviour
         title.text = clue.DisplayTitle;
         source.Set(clue.sourceLabel, MutedPillBg, TextSecondary);
         cost.SetCost(effectiveCost);
-        string scopeText = string.IsNullOrWhiteSpace(clue.targetCaseId) ? null
-            : applicable ? "适用于当前对话" : $"限定：{clue.targetCaseId}";
+        string scopeText = clue.ScopeLabel;
         scope.Set(scopeText, applicable ? AccentEmeraldBg : MutedPillBg, applicable ? AccentEmeraldFg : TextSecondary);
-        mount.Set(mounted ? "已挂载" : "+ 挂载",
+        mount.Set(mounted ? "已选中" : "+ 带入",
             mounted ? AccentBlue : new Color(0.933f, 0.957f, 0.996f), mounted ? Color.white : AccentBlue);
 
         quote.SetActive(!string.IsNullOrWhiteSpace(clue.quote));
@@ -85,6 +84,6 @@ public sealed class ContextClueRowView : MonoBehaviour
         summary.text = summaryBody;
         Color effectBg = activeInterp != null ? new Color(interpAccent.r, interpAccent.g, interpAccent.b, 0.13f) : AccentEmeraldBg;
         Color effectFg = activeInterp != null ? interpAccent : AccentEmeraldFg;
-        effect.Set(activeInterp == null ? "开局 6橙7绿" : clue.FormatEffectSummary(selectedInterpId), effectBg, effectFg);
+        effect.Set(clue.FormatEffectSummary(selectedInterpId), effectBg, effectFg);
     }
 }

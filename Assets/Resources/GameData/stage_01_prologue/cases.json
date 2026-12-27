@@ -5,7 +5,7 @@
       "caseTitle": "雨夜 · 一把伞就够了",
       "contactName": "小林",
       "isTrainingStage": false,
-      "briefingText": "用晨光的口吻听小林说完。10 轮内让心防和距离归零，再发送真心。",
+      "briefingText": "帮晨光向恋人小林道歉，先听他说完。起始牌组 17 张，每轮补至 5 张。融合两张会变成一张。10 轮内让心防和距离归零，再发送真心。",
       "openingPartnerMessage": "对。你是一进家门就坐在那儿的第八个甲方。",
       "maxDistance": 5,
       "minLockedDistance": 1,
@@ -13,16 +13,17 @@
       "maxBarrier": 64,
       "maxStability": 15,
       "tokensPerTurn": 3,
+      "handLimit": 5,
       "handDrawCount": 5,
       "maxContextTurns": 10,
       "starterMessages": [
         {
           "messageId": "s1_express",
-          "count": 7
+          "count": 9
         },
         {
           "messageId": "s1_space",
-          "count": 6
+          "count": 8
         }
       ],
       "extraMessageIds": [
@@ -44,10 +45,12 @@
             "我在便利店门口。",
             "我没打算催你。",
             "我想跟你道个歉。",
-            "我还在这儿。"
+            "我还在这儿。",
+            "你那张图，我后来又看了一遍。",
+            "我刚才又差点开始提建议了。"
           ],
-          "partnerNormalReply": "",
-          "partnerSweetReply": ""
+          "partnerNormalReply": "嗯。继续说。",
+          "partnerSweetReply": "……听起来总算不像评审会了。"
         },
         {
           "messageId": "s1_space",
@@ -57,10 +60,12 @@
             "我听着呢。",
             "还有呢？",
             "慢慢来。",
-            "嗯。"
+            "嗯。",
+            "你说完我再开口。",
+            "嗯，你接着说那天的事。"
           ],
-          "partnerNormalReply": "",
-          "partnerSweetReply": ""
+          "partnerNormalReply": "行，你今天居然没插嘴。",
+          "partnerSweetReply": "……算了，也没什么，就是憋得慌。"
         },
         {
           "messageId": "s1_confide",
@@ -69,8 +74,8 @@
             "这几天回家没听见你喊我吃饭，挺不习惯的。",
             "我怕你以后遇上事，都不想跟我说了。"
           ],
-          "partnerNormalReply": "",
-          "partnerSweetReply": ""
+          "partnerNormalReply": "你早说这句，我至于在楼下坐四十分钟吗。",
+          "partnerSweetReply": "[[hesitate]]……你那两天买两支牙膏的时候，我差点笑出声。"
         },
         {
           "messageId": "s1_listen",
@@ -78,7 +83,7 @@
             "我听着。你接着说。",
             "我想听你说完。"
           ],
-          "partnerNormalReply": "",
+          "partnerNormalReply": "他们连字体都没看清就说没感觉，你说气人不气人。",
           "partnerSweetReply": ""
         },
         {
@@ -87,13 +92,13 @@
             "换我熬了那么多晚，听见那句话也会难受。",
             "忙了一天，回家还要听我挑错。搁我也烦。"
           ],
-          "partnerNormalReply": "",
+          "partnerNormalReply": "……总算有句人话了。",
           "partnerSweetReply": ""
         },
         {
           "messageId": "s1_core_draft",
           "agentLines": [
-            "小林，以后你回家，先让我听你把话说完。今天还一起走吗？"
+            "小林，那天我该先抱抱你，听你把话说完。今天还一起走吗？"
           ],
           "partnerNormalReply": "你往左看。我就在你旁边。",
           "partnerSweetReply": "[[hesitate]]你往左看。我就在你旁边。"
@@ -177,7 +182,7 @@
       ],
       "intentLoopIds": [],
       "isTrainingStage": true,
-      "openingPartnerMessage": "[[delay:1]]在开始模拟演练前，请允许我向您同步核心准则：只要将人际关系稳定控制在 3 格以上的安全距离内，对话冲突率即可维持在 0.00%。综合评级：优秀。",
+      "openingPartnerMessage": "[[delay:1]]您好，心距 1.0 为您服务。过去，我总建议人们保持距离，免得说错话。今天，我们试着靠近一点。",
       "briefingText": "10 轮内让心防和距离都归零，再发送真心。每轮 3 费，点牌排队，免费融合，弃 1 张花 1 费，下轮补至 5 张。",
       "battleTraits": [],
       "maxDiscardPerTurn": 0,
@@ -245,8 +250,8 @@
         }
       ],
       "openingPartnerMessages": [
-        "[[delay:1]]在开始模拟演练前，请允许我向您同步核心准则：只要将人际关系稳定控制在 3 格以上的安全距离内，对话冲突率即可维持在 0.00%。综合评级：优秀。",
-        "[[focus:DistanceTrack|当前距离 3 格]]本次演练有一项特殊要求。请将心理距离从 3 格缩短到 0 格。",
+        "[[delay:1]]您好，心距 1.0 为您服务。过去，我总建议人们保持距离，免得说错话。今天，我们试着靠近一点。",
+        "[[focus:DistanceTrack|当前距离 3 格]]3 格是本次演练的起点。请卸下心防，把心理距离缩短到 0 格。",
         "[[focus:BarrierBar|心防归零，才能走到 0 格]]只要心防还在，您最多只能走到 1 格。发送消息可以削减心防。",
         "[[focus:Hand|橙色靠近，青绿色退远]]橙色的「表达」会靠近 1 格，青绿色的「留白」会退远 1 格。两种消息都能削减心防。",
         "[[focus:PlanBar|每轮 3 费，发送前可以调整草稿]]每轮可用 3 费。草稿会从左到右依次发送，您可以先看看距离会怎么变。",

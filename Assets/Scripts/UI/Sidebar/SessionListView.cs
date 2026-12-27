@@ -26,6 +26,7 @@ public class SessionListView : MonoBehaviour
 
     private void Awake()
     {
+        BuildSettingsButton();
         itemPool = new UIPool<SessionListItemView>(
             itemPrefab,
             listContentRoot,
@@ -34,6 +35,58 @@ public class SessionListView : MonoBehaviour
 
         if (searchInputField != null)
             searchInputField.onValueChanged.AddListener(HandleSearchChanged);
+    }
+
+    private void BuildSettingsButton()
+    {
+        var scroll = GetComponentInChildren<ScrollRect>(true);
+        if (!scroll || scroll.transform.parent != transform) return;
+        ((RectTransform)scroll.transform).offsetMin += Vector2.up * 54f;
+        var bar = new GameObject("Settings", typeof(RectTransform), typeof(Image), typeof(Button));
+        bar.layer = gameObject.layer;
+        var rect = (RectTransform)bar.transform;
+        rect.SetParent(transform, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.right;
+        rect.offsetMin = new Vector2(10, 8);
+        rect.offsetMax = new Vector2(-10, 56);
+        var bg = bar.GetComponent<Image>();
+        bg.color = new Color32(226, 234, 226, 255);
+        var button = bar.GetComponent<Button>();
+        button.targetGraphic = bg;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        button.onClick.AddListener(() => MainMenuView.ShowGameSettings(GetComponentInParent<Canvas>().rootCanvas.transform));
+        var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        label.gameObject.layer = bar.layer;
+        var rt = label.rectTransform;
+        rt.SetParent(rect, false);
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = new Vector2(54, 0);
+        rt.offsetMax = Vector2.zero;
+        label.font = UIFontHelper.ResolveDefaultFont();
+        label.fontSize = 17;
+        label.alignment = TextAnchor.MiddleLeft;
+        label.color = new Color32(51, 85, 79, 255);
+        label.text = "设置";
+        label.raycastTarget = false;
+        for (int i = 0; i < 3; i++)
+        {
+            void Stroke(float x, float w, float h)
+            {
+                var img = new GameObject("Slider", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                img.gameObject.layer = bar.layer;
+                img.color = label.color;
+                img.raycastTarget = false;
+                var line = img.rectTransform;
+                line.SetParent(rect, false);
+                line.anchorMin = line.anchorMax = new Vector2(0, .5f);
+                line.anchoredPosition = new Vector2(x, 6 - 6 * i);
+                line.sizeDelta = new Vector2(w, h);
+            }
+            Stroke(29, 20, 1.5f);
+            Stroke(i == 1 ? 33 : 25, 3, 5);
+        }
     }
 
     private void OnDestroy()

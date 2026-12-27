@@ -16,6 +16,7 @@ public sealed class DraftSlotPreview
 {
     public int QueueSlotIndex { get; set; }
     public int From, To;
+    public int ClueBarrierBonus;
     public int HandIndex { get; set; }
     public MessageInstance Message { get; set; }
     public int PacketIndex { get; set; }
@@ -72,6 +73,8 @@ public sealed class DraftQueuePreview
     public List<string> TriggeredTraitNotices { get; } = new List<string>();
 
     public int DropCount;
+    public int DropCost, DropSaving;
+    public int ClueSlot = -1;
     public bool NeedsConsumption;
     public string PlanError;
     public bool CanCommit => (Slots.Count > 0 || DropCount > 0) && string.IsNullOrEmpty(PlanError) && !HasTokenDeficit && !HasLockedCard;
@@ -139,6 +142,8 @@ public sealed class SendMessageResult
 /// <summary>对方回应轮结算回执</summary>
 public sealed class PartnerTurnResult
 {
+    public string ExtraReply { get; set; }
+    public string Reply => ExtraReply ?? (Intent == null ? null : (Hit ? Intent.hitReplyLine : Intent.missReplyLine));
     public PartnerIntentSO Intent { get; set; }
     public bool Hit { get; set; }
     public int StabilityDelta { get; set; }

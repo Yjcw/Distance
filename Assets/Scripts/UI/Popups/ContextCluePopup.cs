@@ -23,6 +23,9 @@ public class ContextCluePopup : CluePopupView
     protected override void Awake()
     {
         base.Awake();
+        foreach (var label in GetComponentsInChildren<Text>(true))
+            if (label.name == "Subtitle")
+                label.text = "每场可带入一条线索。更换只影响下次开战，已收录的解读会保留。";
         rows = new UIPool<ContextClueRowView>(rowPrefab, scrollRect.content,
             onCreated: row => row.Initialize(HandleToggleMountClicked, HandleInterpretationSwitchClicked),
             preserveChildren: true);
@@ -103,9 +106,16 @@ public class ContextCluePopup : CluePopupView
             string costNote = globalCost > 0 ? $"预计挂载占用 -{globalCost} 轮上下文" : "当前未占用额外上下文轮数";
             summaryText.text = $"已提取 {collected.Count} 条 · 已挂载 {mountedCount} 条 · {costNote}";
         }
-        if (boundCase == null || boundCase.UsesFusion)
-            summaryText.text = $"已提取 {collected.Count} 条 · 挂载 {mountedCount}/1 · 选择新线索会替换上一个准备 · 固定 10 轮";
         string currentSig = ContextClueManager.BuildMountedSignature(boundCase);
+        if (boundCase == null || boundCase.UsesFusion)
+        {
+            string state = mountedCount == 0 ? "选择一条线索带入对战"
+                : string.IsNullOrEmpty(currentSig) ? "已选线索不适用于这场对话"
+                : boundIsInActiveBattle && currentSig == boundAppliedSignature ? "本场已生效"
+                : boundIsInActiveBattle ? "重开后生效" : "下次适用的对战生效";
+            if (boundCase != null && boundCase.isTrainingStage) state = "教学关不使用加成";
+            summaryText.text = $"已收录 {collected.Count} 条 · 已选 {mountedCount}/1 · {state}";
+        }
         applyRestartButton.gameObject.SetActive(boundIsInActiveBattle && boundCase != null && currentSig != boundAppliedSignature);
         int used = 0;
         foreach (var clue in collected)
@@ -152,12 +162,14 @@ public class ContextCluePopup : CluePopupView
             return;
         }
 
-        if (boundIsInActiveBattle)
+        if (nowMounted && boundCase != null && !ContextClueRegistry.Get(clueId).AppliesToCase(boundCase))
+            ShowFeedback("已为其他对话准备，当场不会生效。", isWarning: false);
+        else if (boundIsInActiveBattle)
         {
             ShowFeedback(
                 nowMounted
-                    ? "已勾选挂载 · 点击上方「应用并重开本局」即可按新配色开战"
-                    : "已取消挂载 · 点击上方「应用并重开本局」或留待下局生效",
+                    ? "已选加成 · 点击「应用并重开本局」生效"
+                    : "已取消选择 · 下次开战生效",
                 isWarning: false);
         }
         else if (feedbackText != null)

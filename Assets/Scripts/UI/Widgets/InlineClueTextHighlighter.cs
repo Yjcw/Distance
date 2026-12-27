@@ -4,456 +4,166 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-/// <summary>
-/// uGUI Text 内联上下文线索高亮与点击提取组件：
-/// - 解析文本中的 [[clue:id|高亮文案]] 标记，渲染精准贴合每一行文字的高亮色块与下划线（支持跨行自动折行与窗口缩放重排）；
-/// - 鼠标悬停时增强高亮并回调提示文案，点击即通过 ContextClueManager 提取该外部上下文；
-/// - 仅在文本确实包含线索时启用 supportRichText 与 raycastTarget，不会拦截 ScrollRect 滚轮或拖拽，且兼容 UIPool 复用重置。
-/// </summary>
+/// <summary>线索由文字本身着色。用本帧排版后的字符位置命中，不另画矩形。</summary>
 [RequireComponent(typeof(Text))]
-public class InlineClueTextHighlighter : MonoBehaviour, IPointerMoveHandler, IPointerExitHandler, IPointerClickHandler
+public class InlineClueTextHighlighter : MonoBehaviour, IPointerEnterHandler, IPointerMoveHandler, IPointerExitHandler, IPointerClickHandler
 {
-    private struct HitSegment
-    {
-        public int SpanIndex;
-        public Rect LocalRect;
-        public Image FillImage;
-        public Image UnderlineImage;
-    }
-
     private Text targetText;
     private RectTransform targetRect;
-    private RectTransform overlayRoot;
-
-    private string rawSourceText;
-    private string defaultSourceLabel;
-    private string defaultSourceLinkId;
-    private Action<ContextClueEntry, bool> onClueClickedCallback;
-    private Action<ContextClueEntry, bool> onClueHoverCallback;
-
-    private readonly List<ParsedClueSpan> spans = new List<ParsedClueSpan>();
-    private readonly List<HitSegment> hitSegments = new List<HitSegment>();
-    private readonly List<GameObject> pooledRectObjects = new List<GameObject>();
-
+    private RectTransform hint;
+    private Text hintText;
+    private string rawSourceText, defaultSourceLabel, defaultSourceLinkId;
+    private Action<ContextClueEntry, bool> onClueClickedCallback, onClueHoverCallback;
+    private List<ParsedClueSpan> spans = new List<ParsedClueSpan>();
     private int hoveredSpanIndex = -1;
-    private int flashingSpanIndex = -1;
-    private float flashElapsed = -1f;
-    private bool layoutDirty;
-    private float lastRectWidth = -1f;
-    private float lastRectHeight = -1f;
-    private string lastRenderedText = string.Empty;
-
-    private const float FlashDuration = 0.36f;
-
-    // 未提取（暖琥珀标记笔） vs 已提取（清透翡翠绿）
-    private static readonly Color UncollectedFillIdle = new Color32(212, 153, 53, 42);
-    private static readonly Color UncollectedFillHover = new Color32(212, 153, 53, 78);
-    private static readonly Color UncollectedLineIdle = new Color32(163, 104, 32, 204);
-    private static readonly Color UncollectedLineHover = new Color32(119, 77, 25, 255);
-
-    private static readonly Color CollectedFillIdle = new Color32(84, 143, 101, 39);
-    private static readonly Color CollectedFillHover = new Color32(84, 143, 101, 65);
-    private static readonly Color CollectedLineIdle = new Color32(68, 118, 84, 165);
-    private static readonly Color CollectedLineHover = new Color32(44, 91, 65, 232);
-
-    private static readonly Color FlashHighlightColor = new Color32(84, 143, 101, 113);
-
     public bool HasClues => spans.Count > 0;
-
-    private void Awake()
-    {
-        EnsureTextRef();
-    }
 
     private void OnEnable()
     {
-        GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleClueCollectedExternally);
-        if (spans.Count > 0)
-            layoutDirty = true;
+        GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleCollected);
+        if (HasClues) RebuildRichText();
     }
 
     private void OnDisable()
     {
-        GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleClueCollectedExternally);
-        if (hoveredSpanIndex >= 0)
+        GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleCollected);
+        EndHover();
+    }
+
+    private void OnDestroy()
+    {
+        if (hint) Destroy(hint.gameObject);
+    }
+
+    private void HandleCollected(ContextClueCollectedEvent evt)
+    {
+        if (spans.Exists(s => s.ClueId == evt.ClueId))
         {
-            hoveredSpanIndex = -1;
-            onClueHoverCallback?.Invoke(null, false);
+            EndHover();
+            RebuildRichText();
         }
     }
 
-    private void EnsureTextRef()
+    public void Bind(string rawText, string sourceLabel = null, string sourceLinkId = null,
+        Action<ContextClueEntry, bool> onClueClicked = null, Action<ContextClueEntry, bool> onClueHovered = null)
     {
-        if (targetText == null) targetText = GetComponent<Text>();
-        if (targetRect == null) targetRect = transform as RectTransform;
-    }
-
-    /// <summary>绑定可能包含 [[clue:id|高亮文案]] 的原始文本</summary>
-    public void Bind(
-        string rawText,
-        string sourceLabel = null,
-        string sourceLinkId = null,
-        Action<ContextClueEntry, bool> onClueClicked = null,
-        Action<ContextClueEntry, bool> onClueHovered = null)
-    {
-        EnsureTextRef();
+        Clear();
         rawSourceText = rawText ?? string.Empty;
         defaultSourceLabel = sourceLabel;
         defaultSourceLinkId = sourceLinkId;
         onClueClickedCallback = onClueClicked;
         onClueHoverCallback = onClueHovered;
-        hoveredSpanIndex = -1;
-        flashingSpanIndex = -1;
-        flashElapsed = -1f;
-
-        if (!ContextClueRegistry.ContainsClueMarkup(rawSourceText))
-        {
-            Clear();
-            if (targetText != null)
-                targetText.text = rawText ?? string.Empty;
-            return;
-        }
-
-        // 复用到另一条含线索的文本时，先清掉上一条的命中区域，等待新布局完成。
-        hitSegments.Clear();
-        HideAllOverlayRects();
         RebuildRichText();
     }
 
-    /// <summary>清空线索高亮并恢复普通文本状态（兼容 UIPool 对象复用）</summary>
     public void Clear()
     {
-        EnsureTextRef();
+        EndHover();
+        targetText = GetComponent<Text>();
+        targetRect = targetText.rectTransform;
         rawSourceText = null;
         spans.Clear();
-        hitSegments.Clear();
-        hoveredSpanIndex = -1;
-        flashingSpanIndex = -1;
-        flashElapsed = -1f;
-        layoutDirty = false;
-        HideAllOverlayRects();
-
-        if (targetText != null)
-        {
-            targetText.supportRichText = false;
-            targetText.raycastTarget = false;
-        }
+        onClueClickedCallback = onClueHoverCallback = null;
+        targetText.supportRichText = targetText.raycastTarget = false;
     }
 
     private void RebuildRichText()
     {
-        EnsureTextRef();
-        if (targetText == null) return;
-
-        string rich = ContextClueRegistry.BuildRichTextWithSpans(
-            rawSourceText,
-            ContextClueManager.IsCollected,
-            out List<ParsedClueSpan> parsed);
-
-        spans.Clear();
-        if (parsed != null) spans.AddRange(parsed);
-
-        bool hasAny = spans.Count > 0;
-        targetText.supportRichText = hasAny;
-        targetText.raycastTarget = hasAny;
-        targetText.text = rich;
-        lastRenderedText = rich;
-        layoutDirty = hasAny;
-
-        if (!hasAny)
-            HideAllOverlayRects();
+        targetText.text = ContextClueRegistry.BuildRichTextWithSpans(rawSourceText,
+            ContextClueManager.IsCollected, out spans, hoveredSpanIndex);
+        targetText.supportRichText = targetText.raycastTarget = HasClues;
     }
 
-    private void HandleClueCollectedExternally(ContextClueCollectedEvent evt)
+    private int HitTestSpan(PointerEventData evt)
     {
-        if (spans.Count == 0 || string.IsNullOrEmpty(evt.ClueId)) return;
-
-        bool affected = false;
-        for (int i = 0; i < spans.Count; i++)
+        if (!HasClues || !RectTransformUtility.ScreenPointToLocalPointInRectangle(targetRect,
+            evt.position, evt.enterEventCamera ?? evt.pressEventCamera, out var point)) return -1;
+        // UGUI 的字符表含零宽的富文本标签，索引与原串相同。每次直接取当前行，不缓存旧宽度。
+        var gen = targetText.cachedTextGenerator;
+        var chars = gen.characters;
+        var lines = gen.lines;
+        point *= targetText.pixelsPerUnit;
+        for (int l = 0; l < lines.Count; l++)
         {
-            if (string.Equals(spans[i].ClueId, evt.ClueId, StringComparison.OrdinalIgnoreCase))
+            var line = lines[l];
+            if (point.y > line.topY || point.y < line.topY - line.height) continue;
+            int end = l + 1 < lines.Count ? lines[l + 1].startCharIdx : chars.Count;
+            for (int i = 0; i < spans.Count; i++)
             {
-                affected = true;
-                break;
-            }
-        }
-
-        if (affected)
-            RebuildRichText();
-    }
-
-    private void LateUpdate()
-    {
-        if (spans.Count == 0 || targetText == null || targetRect == null) return;
-
-        float curW = targetRect.rect.width;
-        float curH = targetRect.rect.height;
-        if (Mathf.Abs(curW - lastRectWidth) > 0.5f ||
-            Mathf.Abs(curH - lastRectHeight) > 0.5f ||
-            targetText.text != lastRenderedText)
-        {
-            layoutDirty = true;
-        }
-
-        if (layoutDirty && curW > 1f)
-        {
-            if (RebuildOverlayGeometry())
-            {
-                layoutDirty = false;
-                lastRectWidth = curW;
-                lastRectHeight = curH;
-                lastRenderedText = targetText.text;
-            }
-        }
-
-        if (flashElapsed >= 0f)
-        {
-            flashElapsed += Time.unscaledDeltaTime;
-            if (flashElapsed >= FlashDuration)
-            {
-                flashElapsed = -1f;
-                flashingSpanIndex = -1;
-            }
-            ApplySegmentVisualColors();
-        }
-    }
-
-    private void EnsureOverlayRoot()
-    {
-        if (overlayRoot != null) return;
-        GameObject rootGo = new GameObject("ClueHighlightsOverlay", typeof(RectTransform));
-        rootGo.transform.SetParent(transform, false);
-        overlayRoot = rootGo.GetComponent<RectTransform>();
-        overlayRoot.anchorMin = Vector2.zero;
-        overlayRoot.anchorMax = Vector2.one;
-        overlayRoot.pivot = targetRect != null ? targetRect.pivot : new Vector2(0.5f, 0.5f);
-        overlayRoot.offsetMin = Vector2.zero;
-        overlayRoot.offsetMax = Vector2.zero;
-
-        LayoutElement le = rootGo.AddComponent<LayoutElement>();
-        le.ignoreLayout = true;
-    }
-
-    private bool RebuildOverlayGeometry()
-    {
-        if (targetText == null || targetRect == null) return false;
-        TextGenerator gen = targetText.cachedTextGenerator;
-        if (gen == null || gen.characterCount <= 0 || gen.lineCount <= 0)
-        {
-            // 尝试主动用当前几何尺寸生成一次，防止首次开启延迟一帧空白
-            Vector2 ext = targetRect.rect.size;
-            if (ext.x <= 1f) return false;
-            TextGenerationSettings settings = targetText.GetGenerationSettings(ext);
-            gen.Populate(targetText.text, settings);
-            if (gen.characterCount <= 0 || gen.lineCount <= 0) return false;
-        }
-
-        EnsureOverlayRoot();
-        overlayRoot.pivot = targetRect.pivot;
-
-        float ppu = targetText.pixelsPerUnit;
-        float invScale = ppu > 0.001f ? (1f / ppu) : 1f;
-        IList<UICharInfo> chars = gen.characters;
-        IList<UILineInfo> lines = gen.lines;
-
-        hitSegments.Clear();
-        int rectIdx = 0;
-
-        for (int s = 0; s < spans.Count; s++)
-        {
-            ParsedClueSpan span = spans[s];
-            for (int l = 0; l < lines.Count; l++)
-            {
-                int lineStart = lines[l].startCharIdx;
-                int lineEnd = (l + 1 < lines.Count) ? lines[l + 1].startCharIdx : chars.Count;
-
-                int segStart = Mathf.Max(span.RichStartIndex, lineStart);
-                int segEnd = Mathf.Min(span.RichEndIndex, lineEnd);
-                if (segStart >= segEnd) continue;
-
-                float minX = float.MaxValue;
-                float maxX = float.MinValue;
-                bool foundChar = false;
-
-                for (int k = segStart; k < segEnd && k < chars.Count; k++)
+                int from = Mathf.Max(line.startCharIdx, spans[i].RichStartIndex);
+                int to = Mathf.Min(end, spans[i].RichEndIndex);
+                for (int k = from; k < to; k++)
                 {
-                    float w = chars[k].charWidth;
-                    if (w <= 0.01f) continue;
-                    float x0 = chars[k].cursorPos.x;
-                    float x1 = x0 + w;
-                    if (x0 < minX) minX = x0;
-                    if (x1 > maxX) maxX = x1;
-                    foundChar = true;
+                    var ch = chars[k];
+                    if (ch.charWidth > 0 && point.x >= ch.cursorPos.x && point.x < ch.cursorPos.x + ch.charWidth)
+                        return i;
                 }
-
-                if (!foundChar) continue;
-
-                float left = minX * invScale - 2f;
-                float right = maxX * invScale + 2f;
-                float top = lines[l].topY * invScale + 1f;
-                float rawLineH = lines[l].height * invScale;
-                float pillH = Mathf.Clamp(targetText.fontSize * 1.24f, 16f, Mathf.Max(16f, rawLineH));
-                float bottom = top - pillH;
-                float width = Mathf.Max(8f, right - left);
-
-                Rect localRect = new Rect(left, bottom, width, pillH);
-                AcquireOverlayVisual(rectIdx++, localRect, out Image fillImg, out Image lineImg);
-                hitSegments.Add(new HitSegment
-                {
-                    SpanIndex = s,
-                    LocalRect = localRect,
-                    FillImage = fillImg,
-                    UnderlineImage = lineImg
-                });
-            }
-        }
-
-        for (int i = rectIdx; i < pooledRectObjects.Count; i++)
-        {
-            if (pooledRectObjects[i] != null)
-                pooledRectObjects[i].SetActive(false);
-        }
-
-        ApplySegmentVisualColors();
-        return true;
-    }
-
-    private void AcquireOverlayVisual(int index, Rect localRect, out Image fillImg, out Image lineImg)
-    {
-        GameObject go;
-        if (index < pooledRectObjects.Count && pooledRectObjects[index] != null)
-        {
-            go = pooledRectObjects[index];
-            go.SetActive(true);
-            fillImg = go.GetComponent<Image>();
-            Transform ul = go.transform.Find("Underline");
-            lineImg = ul != null ? ul.GetComponent<Image>() : null;
-        }
-        else
-        {
-            go = new GameObject($"ClueSeg_{index}", typeof(RectTransform));
-            go.transform.SetParent(overlayRoot, false);
-            fillImg = go.AddComponent<Image>();
-            fillImg.raycastTarget = false;
-
-            GameObject ulGo = new GameObject("Underline", typeof(RectTransform));
-            ulGo.transform.SetParent(go.transform, false);
-            RectTransform ulRt = ulGo.GetComponent<RectTransform>();
-            ulRt.anchorMin = new Vector2(0f, 0f);
-            ulRt.anchorMax = new Vector2(1f, 0f);
-            ulRt.pivot = new Vector2(0.5f, 0f);
-            ulRt.anchoredPosition = Vector2.zero;
-            ulRt.sizeDelta = new Vector2(0f, 2f);
-
-            lineImg = ulGo.AddComponent<Image>();
-            lineImg.raycastTarget = false;
-
-            if (index < pooledRectObjects.Count)
-                pooledRectObjects[index] = go;
-            else
-                pooledRectObjects.Add(go);
-        }
-
-        RectTransform rt = go.GetComponent<RectTransform>();
-        // Overlay root shares Text's local space; place segment using pivot-aligned local coordinates
-        Vector2 anchor = targetRect != null ? targetRect.pivot : new Vector2(0.5f, 0.5f);
-        rt.anchorMin = anchor;
-        rt.anchorMax = anchor;
-        rt.pivot = new Vector2(0f, 0f);
-        rt.anchoredPosition = new Vector2(localRect.xMin, localRect.yMin);
-        rt.sizeDelta = new Vector2(localRect.width, localRect.height);
-    }
-
-    private void HideAllOverlayRects()
-    {
-        for (int i = 0; i < pooledRectObjects.Count; i++)
-        {
-            if (pooledRectObjects[i] != null)
-                pooledRectObjects[i].SetActive(false);
-        }
-    }
-
-    private void ApplySegmentVisualColors()
-    {
-        float flashT = flashElapsed >= 0f ? 1f - Mathf.Clamp01(flashElapsed / FlashDuration) : 0f;
-
-        for (int i = 0; i < hitSegments.Count; i++)
-        {
-            HitSegment seg = hitSegments[i];
-            if (seg.SpanIndex < 0 || seg.SpanIndex >= spans.Count) continue;
-
-            string clueId = spans[seg.SpanIndex].ClueId;
-            bool collected = ContextClueManager.IsCollected(clueId);
-            bool hovered = seg.SpanIndex == hoveredSpanIndex;
-
-            Color fill = collected
-                ? (hovered ? CollectedFillHover : CollectedFillIdle)
-                : (hovered ? UncollectedFillHover : UncollectedFillIdle);
-            Color line = collected
-                ? (hovered ? CollectedLineHover : CollectedLineIdle)
-                : (hovered ? UncollectedLineHover : UncollectedLineIdle);
-
-            if (seg.SpanIndex == flashingSpanIndex && flashT > 0f)
-                fill = Color.Lerp(fill, FlashHighlightColor, flashT);
-
-            if (seg.FillImage != null) seg.FillImage.color = fill;
-            if (seg.UnderlineImage != null) seg.UnderlineImage.color = line;
-        }
-    }
-
-    private int HitTestSpan(PointerEventData eventData)
-    {
-        if (targetRect == null || hitSegments.Count == 0) return -1;
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                targetRect, eventData.position, eventData.pressEventCamera, out Vector2 localPt))
-            return -1;
-
-        const float pad = 3f;
-        for (int i = 0; i < hitSegments.Count; i++)
-        {
-            Rect r = hitSegments[i].LocalRect;
-            if (localPt.x >= r.xMin - pad && localPt.x <= r.xMax + pad &&
-                localPt.y >= r.yMin - pad && localPt.y <= r.yMax + pad)
-            {
-                return hitSegments[i].SpanIndex;
             }
         }
         return -1;
     }
 
-    public void OnPointerMove(PointerEventData eventData)
+    private void EndHover()
     {
-        if (spans.Count == 0) return;
-        int hit = HitTestSpan(eventData);
-        if (hit == hoveredSpanIndex) return;
-
-        hoveredSpanIndex = hit;
-        ApplySegmentVisualColors();
-
-        if (hit >= 0 && hit < spans.Count)
-        {
-            ParsedClueSpan sp = spans[hit];
-            ContextClueEntry entry = ContextClueRegistry.GetOrCreateFallback(
-                sp.ClueId, sp.DisplayText, defaultSourceLabel, defaultSourceLinkId);
-            onClueHoverCallback?.Invoke(entry, ContextClueManager.IsCollected(sp.ClueId));
-        }
-        else
-        {
-            onClueHoverCallback?.Invoke(null, false);
-        }
-    }
-
-    public void OnPointerExit(PointerEventData eventData)
-    {
+        if (hint) hint.gameObject.SetActive(false);
         if (hoveredSpanIndex < 0) return;
         hoveredSpanIndex = -1;
-        ApplySegmentVisualColors();
         onClueHoverCallback?.Invoke(null, false);
+        if (targetText && HasClues) RebuildRichText();
+    }
+
+    public void OnPointerEnter(PointerEventData evt) => OnPointerMove(evt);
+    public void OnPointerExit(PointerEventData evt) => EndHover();
+    public void OnPointerMove(PointerEventData evt)
+    {
+        int hit = evt.dragging ? -1 : HitTestSpan(evt);
+        if (hit < 0) { EndHover(); return; }
+        if (hit != hoveredSpanIndex)
+        {
+            hoveredSpanIndex = hit;
+            RebuildRichText();
+            var sp = spans[hit];
+            bool known = ContextClueManager.IsCollected(sp.ClueId);
+            var entry = ContextClueRegistry.GetOrCreateFallback(sp.ClueId, sp.DisplayText, defaultSourceLabel, defaultSourceLinkId);
+            onClueHoverCallback?.Invoke(entry, known);
+            var canvas = targetText.canvas;
+            if (!canvas) return;
+            if (!hint)
+            {
+                var go = new GameObject("ClueHint", typeof(RectTransform), typeof(Image));
+                go.layer = gameObject.layer;
+                var bg = go.GetComponent<Image>();
+                bg.color = new Color32(30, 61, 57, 245);
+                bg.raycastTarget = false;
+                hint = bg.rectTransform;
+                hint.SetParent(canvas.rootCanvas.transform, false);
+                hint.sizeDelta = new Vector2(170, 34);
+                hintText = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+                hintText.gameObject.layer = go.layer;
+                hintText.rectTransform.SetParent(hint, false);
+                hintText.rectTransform.sizeDelta = hint.sizeDelta;
+                hintText.font = UIFontHelper.ResolveDefaultFont();
+                hintText.fontSize = 15;
+                hintText.alignment = TextAnchor.MiddleCenter;
+                hintText.raycastTarget = false;
+                hintText.color = new Color32(255, 245, 218, 255);
+            }
+            hintText.text = known ? "已收录 · 点击查看" : "点击提取上下文";
+            hint.SetAsLastSibling();
+            hint.gameObject.SetActive(true);
+        }
+        if (!hint) return;
+        var root = (RectTransform)hint.parent;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(root, evt.position, evt.enterEventCamera, out var p)) return;
+        var rect = root.rect;
+        p.x = Mathf.Clamp(p.x, rect.xMin + 90f, rect.xMax - 90f);
+        p.y += p.y + 56f > rect.yMax ? -38f : 35f;
+        hint.localPosition = p;
     }
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        if (spans.Count == 0 || eventData.dragging) return;
+        if (eventData.button != PointerEventData.InputButton.Left || !HasClues || eventData.dragging) return;
         int hit = HitTestSpan(eventData);
         if (hit < 0 || hit >= spans.Count) return;
 
@@ -465,8 +175,7 @@ public class InlineClueTextHighlighter : MonoBehaviour, IPointerMoveHandler, IPo
         // 含多义解读视角的线索：点击瞬间弹出「语义解读选择浮卡」让玩家当场定调
         if (entry.HasInterpretations)
         {
-            flashingSpanIndex = hit;
-            flashElapsed = 0f;
+            EndHover();
             GameEventBus.Publish(new ContextClueInterpretationRequestedEvent(entry, defaultSourceLabel, defaultSourceLinkId));
             return;
         }
@@ -478,10 +187,9 @@ public class InlineClueTextHighlighter : MonoBehaviour, IPointerMoveHandler, IPo
             defaultSourceLinkId,
             out ContextClueEntry collectedEntry);
 
-        flashingSpanIndex = hit;
-        flashElapsed = 0f;
+        EndHover();
         RebuildRichText();
-        RebuildOverlayGeometry();
+
 
         onClueClickedCallback?.Invoke(collectedEntry, isNew);
     }

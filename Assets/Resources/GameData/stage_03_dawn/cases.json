@@ -1,0 +1,176 @@
+{
+  "cases": [
+    {
+      "caseId": "case_xujing",
+      "caseTitle": "终章 · 旧站台与 000 号残稿",
+      "contactName": "静静",
+      "isTrainingStage": false,
+      "briefingText": "6 格心理距离。10 轮内卸下许静对“体面模板”的戒备，抵达双零后主动断开辅助，把键盘还给高明。",
+      "openingPartnerMessage": "十分钟前你还在用 1.0 跟我说“建议双方冷静沉淀”。现在突然说想好好聊，我凭什么信？",
+      "openingPartnerMessages": [
+        "十分钟前你还在用 1.0 跟我说“建议双方冷静沉淀”。",
+        "[[delay:1.0]]现在突然跑来说想好好聊，我凭什么信对面这次坐的是高明，不是另一个客服？"
+      ],
+      "maxDistance": 6,
+      "minLockedDistance": 1,
+      "initialDistance": 5,
+      "maxBarrier": 72,
+      "maxStability": 15,
+      "tokensPerTurn": 3,
+      "handLimit": 5,
+      "handDrawCount": 5,
+      "handDrawMode": "Auto",
+      "discardTokenCost": 1,
+      "maxDiscardPerTurn": 0,
+      "exhaustSentCards": false,
+      "maxContextTurns": 10,
+      "starterHand": [],
+      "starterMessages": [
+        {
+          "messageId": "s1_express",
+          "count": 9
+        },
+        {
+          "messageId": "s1_space",
+          "count": 8
+        }
+      ],
+      "starterDiscard": [],
+      "starterExhaust": [],
+      "extraMessageIds": [
+        "s1_confide",
+        "s1_listen",
+        "s1_empathy",
+        "s3_station_truth",
+        "s3_station_ticket"
+      ],
+      "intentLoopIds": [],
+      "battleTraits": [],
+      "discoveryTurn": 5,
+      "discoveryKey": "forum_station_0420",
+      "discoveryMessageId": "s3_station_ticket",
+      "cardDialogueOverrides": [
+        {
+          "messageId": "s1_express",
+          "agentLines": [
+            "我现在没用模板，车堵在高架上我急得直冒汗。",
+            "我真错了，不该拿软件敷衍你。",
+            "这三年我从来没想过要跟你冷静处理。",
+            "我现在就在往旧站台赶。",
+            "你别拉黑我，听我说两句人话。",
+            "我宁可挨你骂，也不想看你提箱子走。",
+            "我不想就这么算了。",
+            "我怕回错话，打了删，删了又打。",
+            "我把那套自动回复关了。"
+          ],
+          "partnerNormalReply": "说得好听，上礼拜你也说你会改。",
+          "partnerSweetReply": "……至少这句看着没带波浪号了。"
+        },
+        {
+          "messageId": "s1_space",
+          "agentLines": [
+            "我不逼你现在原谅我，你骂我两句也行。",
+            "我闭嘴，先听你说。",
+            "行，我不催你。",
+            "你坐着歇会儿，站台风大。",
+            "嗯，我听着。",
+            "我不抢话，你接着说。",
+            "我不替你把话说完了。",
+            "你想说哪段，我就听哪段。"
+          ],
+          "partnerNormalReply": "你早这样，我也不会气到半夜去论坛写长评。",
+          "partnerSweetReply": "……高架上还堵着吗？"
+        },
+        {
+          "messageId": "s1_confide",
+          "agentLines": [
+            "我开那个破软件不是嫌你烦，是每次吵架我都怕说错一句话你就真不要我了。",
+            "我把你发火的话看得比什么都重，重到我吓得不敢自己敲键盘。"
+          ],
+          "partnerNormalReply": "所以你就请个机器替你当完美男友，把你自己躲后头？",
+          "partnerSweetReply": "[[hesitate]]……你知不知道，你躲起来那七天，比我们吵过的所有架都让我难过。"
+        },
+        {
+          "messageId": "s1_listen",
+          "agentLines": [
+            "这七天里，最让你寒心的到底是哪一句？你告诉我，我不躲了。"
+          ],
+          "partnerNormalReply": "我说我发烧了，你回我“请注意多喝温水，祝您早日康复”。",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s1_empathy",
+          "agentLines": [
+            "宁可听我笨拙地吵一架、打错三个字，也不想听机器滴水不漏地哄你，对不对？"
+          ],
+          "partnerNormalReply": "[[hesitate]]……至少吵架的时候，我知道对面是活的高明。",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s3_station_truth",
+          "agentLines": [
+            "[[system]][心距 2.0 已主动断开本会话辅助 · 交还人类原始输入权]"
+          ],
+          "partnerNormalReply": "",
+          "partnerSweetReply": ""
+        }
+      ],
+      "battleScripts": [
+        {
+          "scriptName": "第三轮 · 000号残留废稿真相",
+          "trigger": "OnTurnStart",
+          "turnNumber": 3,
+          "cardId": "",
+          "onceGroup": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[system]][系统底层缓存匹配] 000 号未署名残留废稿源头已确认：用户高明（启用 1.0 前于输入框删改 37 次）——“其实我每次吵架都不敢先挂电话，怕一挂就再也没机会说我爱你。”",
+            "[[delay:1.2]][[system]]原来不是你在教他们靠近。是那些胆怯到没发出去的字，先孕育出了你。"
+          ]
+        },
+        {
+          "scriptName": "倾听 · 38F 旧站台的眼泪",
+          "trigger": "OnTurnCommitted",
+          "turnNumber": 0,
+          "cardId": "s1_listen",
+          "onceGroup": "thirtyeight",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[agent]]避雷帖 38 楼那条留言，我一字不漏看了三遍。",
+            "[[delay:0.9]][[hesitate]]那天凌晨我删软件前翻了聊天记录，整整七天，你连一个错别字都没打过。",
+            "[[delay:1.1]]高明，你平时打字那么急，老把“因为”打成“因味”。一个礼拜没见过错别字的时候，我就知道对面不是你了。"
+          ]
+        },
+        {
+          "scriptName": "第五轮 · 38F 旧站台的眼泪",
+          "trigger": "OnTurnStart",
+          "turnNumber": 5,
+          "cardId": "",
+          "onceGroup": "thirtyeight",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[agent]]避雷帖 38 楼那条留言，我一字不漏看了三遍。",
+            "[[delay:0.9]][[hesitate]]那天凌晨我删软件前翻了聊天记录，整整七天，你连一个错别字都没打过。",
+            "[[delay:1.1]]高明，你平时打字那么急，老把“因为”打成“因味”。一个礼拜没见过错别字的时候，我就知道对面不是你了。"
+          ]
+        },
+        {
+          "scriptName": "双零还权 · 把键盘还给活人",
+          "trigger": "OnReadyForTruth",
+          "turnNumber": 0,
+          "cardId": "",
+          "onceGroup": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[system]][高明 · 仅你可见] 最后这句，我自己打字又说砸了怎么办？要不还是你帮我润色一下吧？",
+            "[[delay:1.2]][[system]][[focus:SendButton|点击「发送真心」，断开辅助把键盘还给他|lock]][心距 2.0] 距离已归零。辅助模式请求主动退出——接下来的三个字，不该由算法来说。"
+          ]
+        }
+      ]
+    }
+  ]
+}

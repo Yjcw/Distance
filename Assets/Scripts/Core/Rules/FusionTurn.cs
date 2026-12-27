@@ -4,6 +4,29 @@ using System.Collections.Generic;
 /// <summary>所有索引均指向发送前的手牌。预览不改变牌堆，整份计划合法后才按实体移牌。</summary>
 public static class FusionTurn
 {
+    // 仅查看这张牌之前的草稿。调序时重新判定，心防已经归零则保留次数。
+    internal static int ClueBonus(SessionContext ctx, DraftQueuePreview before, MessageSO card, int barrierAfterBase)
+    {
+        var rule = ctx.FusionClue;
+        if (rule == null || rule.ruleValue <= 0 || ctx.ClueUses >= SessionContext.ClueUseLimit ||
+            before == null || before.ClueSlot >= 0 || barrierAfterBase <= 0) return 0;
+        int n = before.Slots.Count;
+        FusionRole role = card.fusionRole;
+        bool match = rule.ruleType switch
+        {
+            ClueBattleRuleType.OpenWithSpace => n == 0 && role == FusionRole.Space,
+            ClueBattleRuleType.OpenWithExpress => n == 0 && role == FusionRole.Express,
+            ClueBattleRuleType.ListenBonus => role == FusionRole.Listen,
+            ClueBattleRuleType.EmpathyBonus => role == FusionRole.Empathy,
+            ClueBattleRuleType.ConfideBonus => role == FusionRole.Confide,
+            ClueBattleRuleType.StayWithEmpathy => role == FusionRole.Empathy && ctx.EmpathyStep == 0,
+            ClueBattleRuleType.SpeakAfterSpace => n > 0 && before.Slots[n-1].Message.Data.fusionRole == FusionRole.Space
+                && (role == FusionRole.Express || role == FusionRole.Confide),
+            _ => false
+        };
+        return match ? Math.Min(rule.ruleValue, barrierAfterBase) : 0;
+    }
+
     public static DraftQueuePreview Preview(SessionContext ctx, IReadOnlyList<int> queue,
         IReadOnlyList<int> drops, int? consume)
     {
@@ -44,12 +67,18 @@ public static class FusionTurn
                         p.PredictedBarrierAfter = Math.Max(0, p.PredictedBarrierAfter + effect.amount);
                     if (effect.type == SessionEffectType.ModifyDistance) move += effect.amount;
                 }
+            int bonus = locked ? 0 : ClueBonus(ctx, p, data, p.PredictedBarrierAfter);
+            if (bonus > 0)
+            {
+                p.ClueSlot = p.Slots.Count;
+                p.PredictedBarrierAfter -= bonus;
+            }
             if (data.fusionRole == FusionRole.Empathy) move = ctx.EmpathyStep;
             p.PredictedDistance = Math.Max(p.PredictedBarrierAfter == 0 ? 0 : ctx.MinLockedDistance,
                 Math.Min(ctx.MaxDistance, d + move));
             int n = p.Slots.Count;
             var slot = new DraftSlotPreview { HandIndex = index, QueueSlotIndex = n, PacketIndex = n,
-                Message = instance, FitState = fit, TokenCost = data.tokenCost, IsLocked = locked,
+                Message = instance, FitState = fit, ClueBarrierBonus = bonus, TokenCost = data.tokenCost, IsLocked = locked,
                 From = d, To = p.PredictedDistance, RemainingTokensAfter = p.RemainingTokens,
                 HasTokenDeficit = p.RemainingTokens < 0, DeficitAmount = Math.Max(0, -p.RemainingTokens) };
             var packet = new DraftPacketPreview { PacketIndex = n, PrimaryColor = data.color,
@@ -64,9 +93,10 @@ public static class FusionTurn
         if (drops != null)
             foreach (int i in drops)
                 if (!Take(i)) { p.PlanError = "同一张牌只能用于一项操作"; return p; }
-        int dropCost = p.DropCount * ctx.DiscardTokenCost;
-        p.TotalTokenSpent += dropCost;
-        p.RemainingTokens -= dropCost;
+        p.DropSaving = p.DropCount > 0 ? ctx.FirstDropSaving : 0;
+        p.DropCost = p.DropCount * ctx.DiscardTokenCost - p.DropSaving;
+        p.TotalTokenSpent += p.DropCost;
+        p.RemainingTokens -= p.DropCost;
         p.HasTokenDeficit = p.RemainingTokens < 0;
         p.NeedsConsumption = listen && used.Count < ctx.Hand.Count;
         if (ctx.MaxDiscardPerTurn > 0 && p.DropCount > ctx.MaxDiscardPerTurn)
@@ -92,6 +122,7 @@ public static class FusionTurn
         {
             var slot = packet.Slots[0];
             var card = slot.Message;
+            if (card.Data.fusionRole == FusionRole.Listen) ctx.LastListenTurn = ctx.CurrentContextTurn;
             ctx.RemoveInstanceFromHand(card);
             if (card.Data.exhaustOnSend || ctx.ExhaustSentCards)
                 ctx.MoveToExhaust(card);
@@ -107,16 +138,20 @@ public static class FusionTurn
                 DistanceBefore = slot.From, DistanceAfter = slot.To, BarrierDelta = packet.BarrierDelta,
                 Summary = $"【{card.DisplayName}】心防 {packet.BarrierDelta} · 距离 {slot.From}→{slot.To}"
             };
+            if (slot.ClueBarrierBonus > 0)
+                sent.Summary += $" · 含「{ctx.FusionClue.badgeName}」额外 -{slot.ClueBarrierBonus}";
             sent.SentMessages.Add(card);
             result.PacketResults.Add(sent);
         }
-        ctx.RecordDropCost(p.DropCount * ctx.DiscardTokenCost);
+        if (p.ClueSlot >= 0 || p.DropSaving > 0) ctx.SpendClueUse();
+        ctx.RecordDropCost(p.DropCost);
         ctx.SpendTokens(p.TotalTokenSpent);
         if (drops != null)
             foreach (int i in drops)
             {
                 ctx.RemoveInstanceFromHand(hand[i]);
-                ctx.MoveToDiscard(hand[i]);
+                if (hand[i].Data.color == CardColor.Gray) ctx.MoveToExhaust(hand[i]);
+                else ctx.MoveToDiscard(hand[i]);
             }
         if (consume.HasValue)
         {
@@ -125,10 +160,12 @@ public static class FusionTurn
             ctx.MoveToExhaust(card);
         }
         result.Summary = $"发送 {queue.Count} 张 · 弃置 {p.DropCount} 张";
+        string saving = p.DropSaving > 0 ? $" · 「{ctx.FusionClue.badgeName}」省 {p.DropSaving} 费" : "";
+        result.Summary += saving;
         if (result.PacketResults.Count > 0)
         {
             var last = result.PacketResults[result.PacketResults.Count - 1];
-            if (p.DropCount > 0) last.Summary += $" · 弃置 {p.DropCount} 张";
+            if (p.DropCount > 0) last.Summary += $" · 弃置 {p.DropCount} 张" + saving;
             if (consume.HasValue) last.Summary += $" · 已移出「{hand[consume.Value].DisplayName}」";
             if (ctx.ReadyForTruth) last.Summary += " · 可以发送真心了";
         }

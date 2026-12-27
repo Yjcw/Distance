@@ -1,0 +1,79 @@
+{
+  "messages": [
+    {
+      "id": "s3_station_truth",
+      "displayName": "断开辅助 · 还回键盘",
+      "color": "Rose",
+      "fusionRole": "Truth",
+      "sequenceRole": "None",
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_CoreDraft",
+      "tokenCost": 0,
+      "effectSummary": "双零后单独发送，退场并将键盘交还给活人",
+      "playableZone": {
+        "kind": "ZeroOnly"
+      },
+      "sweetSpotZone": {
+        "kind": "ZeroOnly"
+      },
+      "backlashZone": {
+        "kind": "None"
+      },
+      "sweetSpotEffects": [
+        {
+          "type": "TriggerSessionComplete"
+        }
+      ],
+      "normalEffects": [],
+      "backlashEffects": [],
+      "mergeBonusEffects": [],
+      "sequenceBonusEffects": [],
+      "requiresZeroBarrier": true,
+      "autoRetrieveWhenReady": true,
+      "exhaustOnSend": false,
+      "agentLines": [
+        "[[system]][心距 2.0 已主动断开本会话辅助 · 交还人类原始输入权]"
+      ],
+      "partnerSweetReply": "",
+      "partnerNormalReply": "",
+      "partnerBacklashReply": ""
+    },
+    {
+      "id": "s3_station_ticket",
+      "displayName": "六点十五的票",
+      "color": "Insight",
+      "fusionRole": "None",
+      "sequenceRole": "None",
+      "tokenCost": 1,
+      "exhaustOnSend": true,
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Resonate",
+      "effectSummary": "靠近1 · 破防6 · 发送后消耗",
+      "agentLines": [
+        "贩卖机的热咖啡卖空了吧？我刚在路口买了一杯热美式，还烫着，别坐六点十五那班了。"
+      ],
+      "partnerNormalReply": "……谁喝美式啊，我明明只喝燕麦拿铁。笨死了。",
+      "playableZone": {
+        "kind": "Any"
+      },
+      "sweetSpotZone": {
+        "kind": "None"
+      },
+      "backlashZone": {
+        "kind": "None"
+      },
+      "normalEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -6
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": -1
+        }
+      ],
+      "sweetSpotEffects": [],
+      "backlashEffects": [],
+      "mergeBonusEffects": [],
+      "sequenceBonusEffects": []
+    }
+  ]
+}

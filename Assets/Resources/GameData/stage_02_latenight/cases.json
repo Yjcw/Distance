@@ -2,37 +2,170 @@
   "cases": [
     {
       "caseId": "case_mom",
-      "caseTitle": "深夜来信 · 读懂牵挂",
-      "contactName": "深夜来信 · 妈妈",
+      "caseTitle": "深夜来信 · 电梯里的信号",
+      "contactName": "老妈",
       "isTrainingStage": false,
-      "briefingText": "10 轮内让心防和距离都归零，再发送真心。每轮 3 费，点牌排队，免费融合，弃 1 张花 1 费，下轮补至 5 张。",
-      "openingPartnerMessage": "这么晚还没睡吗？今天降温了，突然想问问你最近过得好不好。",
+      "briefingText": "10 轮内让心防和距离归零。第 2、5 轮妈妈会多叮嘱几句，打出「倾听」可避免抽到「顾虑」。顾虑不能发送，弃置或用倾听消耗即可移出。",
+      "openingPartnerMessage": "这么晚还没睡，明天不用上班啊？",
+      "openingPartnerMessages": [
+        "这么晚还没睡，明天不用上班啊？",
+        "[[delay:0.9]]每次问你都说挺好的，新闻上中环雷打得那么响，我能不揪心吗。"
+      ],
       "maxDistance": 5,
       "minLockedDistance": 1,
       "initialDistance": 4,
-      "maxBarrier": 64,
+      "maxBarrier": 60,
       "maxStability": 15,
       "tokensPerTurn": 3,
+      "handLimit": 5,
       "handDrawCount": 5,
+      "handDrawMode": "Auto",
+      "discardTokenCost": 1,
+      "maxDiscardPerTurn": 0,
+      "exhaustSentCards": false,
       "maxContextTurns": 10,
+      "starterHand": [],
       "starterMessages": [
         {
           "messageId": "s2_mom_express",
-          "count": 7
+          "count": 9
         },
         {
           "messageId": "s2_mom_space",
-          "count": 6
+          "count": 8
         }
       ],
+      "starterDiscard": [],
+      "starterExhaust": [],
       "extraMessageIds": [
         "s2_mom_confide",
         "s2_mom_listen",
         "s2_mom_empathy",
-        "s2_mom_core_draft"
+        "s2_mom_core_draft",
+        "s2_mom_parcel",
+        "s2_mom_noise"
+      ],
+      "noiseMessageId": "s2_mom_noise",
+      "noiseTurns": [2, 5],
+      "noiseReplies": [
+        "袜子换了没？湿的别扔洗衣机里捂着。还有，洗完头吹干了再睡，听见没？",
+        "我再说最后一句啊，明早别空着肚子出门。牛奶还剩多少？过期的可别喝。"
       ],
       "intentLoopIds": [],
-      "battleTraits": []
+      "battleTraits": [],
+      "discoveryTurn": 5,
+      "discoveryKey": "social_mom_balcony",
+      "discoveryMessageId": "s2_mom_parcel",
+      "cardDialogueOverrides": [
+        {
+          "messageId": "s2_mom_express",
+          "agentLines": [
+            "妈，我刚泡了杯热水，没着凉。",
+            "晚饭吃了热面，没瞎凑合。",
+            "这周确实有点想家。",
+            "外套在包里带着呢，真没淋透。",
+            "刚才在电梯里没信号，一出来就回你了。",
+            "小林也在家呢，有人照应。",
+            "我想跟你说说这周的事。",
+            "妈，玄关那把伞我晾上了。",
+            "你教我煮的面，我还记得打个蛋。"
+          ],
+          "partnerNormalReply": "嘴上说得好听，谁知道你是不是又敷衍我。",
+          "partnerSweetReply": "嗯，有热乎饭吃就行，别老喝冰咖啡。"
+        },
+        {
+          "messageId": "s2_mom_space",
+          "agentLines": [
+            "嗯，妈你说，我听着呢。",
+            "不急，你慢点打字。",
+            "我在呢。",
+            "知道你是担心我。",
+            "嗯，记住了。",
+            "还有呢？我今晚不急着睡。",
+            "妈，我坐下了，你慢慢讲。",
+            "嗯，家里还有什么事？"
+          ],
+          "partnerNormalReply": "哼，难得今天没嫌我啰嗦。",
+          "partnerSweetReply": "……也没什么大事，就是看外头下雨睡不踏实。"
+        },
+        {
+          "messageId": "s2_mom_confide",
+          "agentLines": [
+            "以前总怕你担心，啥累事都不敢往家里说，其实今晚淋着雨还挺想喝你炖的汤的。",
+            "每次只回你“挺好的”，不是嫌你烦，是怕你听见我累又整宿睡不好。"
+          ],
+          "partnerNormalReply": "报喜不报忧的毛病跟谁学的！累了跟妈说一声怎么了。",
+          "partnerSweetReply": "[[hesitate]]……傻孩子，你不说我才更胡思乱想。"
+        },
+        {
+          "messageId": "s2_mom_listen",
+          "agentLines": [
+            "妈，家里这几天降温没？你跟我爸最近腿还疼不疼？"
+          ],
+          "partnerNormalReply": "我们好着呢，就你爸前两天买菜差点滑一跤，还好没事。",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s2_mom_empathy",
+          "agentLines": [
+            "我知道你跟我爸每晚都偷偷看中环的天气预报，比我自己看得还勤。"
+          ],
+          "partnerNormalReply": "……手机首页自带的，顺眼扫一下罢了。",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s2_mom_core_draft",
+          "agentLines": [
+            "妈，今天中环的雨真的挺冷的。其实我一直都很想家——周日我不加班，回家吃你炖的排骨汤。"
+          ],
+          "partnerNormalReply": "好，好……回来就行。",
+          "partnerSweetReply": "[[hesitate]]好，好……听到你这么说，妈就彻底踏实了。"
+        }
+      ],
+      "battleScripts": [
+        {
+          "scriptName": "倾听 · 58秒语音转文字",
+          "trigger": "OnTurnCommitted",
+          "turnNumber": 0,
+          "cardId": "s2_mom_listen",
+          "onceGroup": "voicenote",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[语音转文字 58\"]：“……喂？这按着说话怎么没动静……我看新闻说中环打雷把大屏都劈黑了，你和小林在外面千万别站广告牌底下……[18 秒塑料袋摩挲声]……算了，你刚下班肯定累，嫌我念叨。早点洗个热水澡吧。”",
+            "[[delay:1.0]][[agent]]妈，刚才背景里塑料袋哗啦响的是什么？",
+            "[[delay:1.1]]没什么，超市买菜顺手装的袋子。"
+          ]
+        },
+        {
+          "scriptName": "第四轮 · 没听完的58秒语音",
+          "trigger": "OnTurnStart",
+          "turnNumber": 4,
+          "cardId": "",
+          "onceGroup": "voicenote",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[语音转文字 58\"]：“……喂？这按着说话怎么没动静……我看新闻说中环打雷把大屏都劈黑了，你和小林在外面千万别站广告牌底下……[18 秒塑料袋摩挲声]……算了，你刚下班肯定累，嫌我念叨。早点洗个热水澡吧。”",
+            "[[delay:1.0]][[agent]]妈，刚才背景里塑料袋哗啦响的是什么？",
+            "[[delay:1.1]]没什么，超市买菜顺手装的袋子。"
+          ]
+        },
+        {
+          "scriptName": "心防归零 · 秒撤回的直白牵挂",
+          "trigger": "OnBarrierZero",
+          "turnNumber": 0,
+          "cardId": "",
+          "onceGroup": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "其实我跟你爸每天晚上都要看一眼你们那边的天气，怕你在外面太拼了没人顾着，妈想你了。",
+            "[[delay:1.5]][[recall:其实我跟你爸每天晚上都要看一眼你们那边的天气，怕你在外面太拼了没人顾着，妈想你了。]]",
+            "[[delay:0.8]]我意思是你自己多备两双干袜子，别老光脚踩地板。"
+          ]
+        }
+      ]
     }
   ]
 }

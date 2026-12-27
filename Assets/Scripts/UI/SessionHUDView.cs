@@ -109,6 +109,8 @@ public class SessionHUDView : MonoBehaviour
 
     // 统一泛型对象池：复用手牌、历史气泡与剧情回复选项
     private UIPool<MessageItemView> handPool;
+    private HorizontalLayoutGroup handLayout;
+    private float normalHandSpacing;
     internal BattleCardMotion CardMotion { get; private set; }
     private UIPool<ChatBubbleView> chatPool;
     private UIPool<StoryReplyOptionView> storyReplyPool;
@@ -267,11 +269,16 @@ public class SessionHUDView : MonoBehaviour
 
     private void Awake()
     {
+        handLayout = handContainer ? handContainer.GetComponent<HorizontalLayoutGroup>() : null;
+        if (handLayout) normalHandSpacing = handLayout.spacing;
         handPool = new UIPool<MessageItemView>(
             messageItemPrefab,
             handContainer,
             onCreated: item =>
             {
+                // 六张牌需允许布局压缩到预制体的 240 以下。五张仍按原首选宽度布局。
+                if (item.TryGetComponent<LayoutElement>(out var layout) && layout.minWidth > 200f)
+                    layout.minWidth = 200f;
                 item.Clicked += HandleMessageClicked;
                 item.HoverChanged += HandleMessageHoverChanged;
             },
@@ -714,7 +721,7 @@ public class SessionHUDView : MonoBehaviour
     private readonly AudioClip[] cardClips = new AudioClip[3];
     internal void PlayCardSound(int index)
     {
-        if (!isActiveAndEnabled || AudioListener.pause) return;
+        if (!isActiveAndEnabled || AudioListener.pause || GameFeedbackRouter.EffectsLevel <= 0f) return;
         if (!cardSource)
         {
             cardSource = gameObject.AddComponent<AudioSource>();
@@ -737,7 +744,7 @@ public class SessionHUDView : MonoBehaviour
             clip.SetData(pcm, 0);
             cardClips[index] = clip;
         }
-        cardSource.PlayOneShot(cardClips[index], .16f);
+        cardSource.PlayOneShot(cardClips[index], GameFeedbackRouter.EffectsLevel * (index == 1 ? .19f : .12f));
     }
 
     private void UpdateHeaderTypingVisual(float dt)
@@ -977,16 +984,21 @@ public class SessionHUDView : MonoBehaviour
             label.color = active ? new Color32(255, 255, 255, 255) : available[i] ? new Color32(48, 74, 62, 255) : new Color32(100, 111, 103, 255);
         }
         foreach (int idx in drops)
-            if (idx < handPool.ActiveCount) handPool.Items[idx].MarkPlan("待弃");
-        foreach (int idx in materials)
-            if (idx < handPool.ActiveCount) handPool.Items[idx].MarkPlan("〔 融合 〕");
+            if (idx < handPool.ActiveCount) handPool.Items[idx].MarkPlan("弃置 · 回池");
+        for (int i = 0; i < materials.Count; i++)
+        {
+            int idx = materials[i];
+            if (idx < handPool.ActiveCount) handPool.Items[idx].MarkPlan($"素材 {i + 1}");
+        }
         if (consume.HasValue && consume.Value < handPool.ActiveCount)
-            handPool.Items[consume.Value].MarkPlan("移出本场");
+            handPool.Items[consume.Value].MarkPlan("消耗 · 移出");
     }
 
     public void RefreshHand(SessionContext ctx, DraftQueuePreview queue, bool isInteractable = true)
     {
         if (handPool == null || !handPool.IsValid) return;
+        bool compact = ctx.Hand.Count >= 6;
+        if (handLayout) handLayout.spacing = compact ? Mathf.Min(6f, normalHandSpacing) : normalHandSpacing;
         int used = 0;
         for (int i = 0; i < ctx.Hand.Count; i++)
         {
@@ -996,7 +1008,7 @@ public class SessionHUDView : MonoBehaviour
             item.name = $"MsgItem_{i}_{instance.Data.id}";
             var card = new HandCardPreview(ctx, queue, i);
             item.Bind(i, instance, card.Fit, card.CanAfford, card.Distance, ctx.MaxDistance, card.Barrier,
-                card.Order, allowQueueEvenIfTightTokens: true, dynamicContext: card.Effects);
+                card.Order, allowQueueEvenIfTightTokens: true, dynamicContext: card.Effects, compact: compact);
             if (!isInteractable) item.SetInputLocked(true);
         }
         handPool.ReleaseRest(used);
@@ -1412,9 +1424,9 @@ public class SessionHUDView : MonoBehaviour
         RefreshContextClueHeaderButton();
         if (entry == null || chosen == null) return;
         contextPillPopElapsed = 0f;
-        string mountHint = mountedNow ? "并已挂载至对战" : "可在顶栏「上下文」挂载或切换视角";
+        string mountHint = mountedNow ? "下次开战或重开生效" : "在「上下文」选择后生效";
         string badge = !string.IsNullOrWhiteSpace(chosen.ruleBadgeName) ? chosen.ruleBadgeName.Trim() : chosen.DisplayStanceName;
-        ShowHudToast($"✦ 已按「{badge}」视角收录【{entry.DisplayTitle}】· {mountHint}");
+        ShowHudToast($"✦ 已收录「{badge}」· {entry.ScopeLabel} · {mountHint}");
     }
 
     #region 战斗与上下文界面
@@ -1543,7 +1555,7 @@ public class SessionHUDView : MonoBehaviour
 
         int collected = ContextClueManager.CollectedCount;
         int mounted = ContextClueManager.MountedCount;
-        int cost = ContextClueManager.ComputeMountedTurnCost(null);
+        int cost = ContextClueManager.ComputeMountedTurnCost(ActiveCaseResolver?.Invoke());
 
 
         if (mounted > 0)
@@ -1557,7 +1569,7 @@ public class SessionHUDView : MonoBehaviour
         {
             contextClueHeaderBg.color = new Color(0.996f, 0.953f, 0.816f, 1f);
             contextClueHeaderText.color = new Color(0.706f, 0.325f, 0.035f, 1f);
-            contextClueHeaderText.text = $"✦ 上下文 {collected} 待挂载";
+            contextClueHeaderText.text = $"✦ 上下文 {collected} 待选";
         }
         else
         {

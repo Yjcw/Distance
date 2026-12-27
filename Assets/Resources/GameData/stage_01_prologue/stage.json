@@ -86,7 +86,7 @@
           "actionType": "PopConversation",
           "conversationEntry": {
             "conversationId": "client_chenguang",
-            "contactName": "委托人 · 晨光",
+            "contactName": "晨光",
             "initialMode": "StoryChat",
             "storyId": "story_s1_chenguang",
             "markUnreadOnAppear": true

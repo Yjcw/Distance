@@ -217,6 +217,8 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         }
     }
 
+    private bool compactHand;
+
     public void Bind(
         int handIndex,
         MessageInstance instance,
@@ -227,8 +229,10 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         int currentBarrier,
         int queueOrderOneBased = 0,
         bool allowQueueEvenIfTightTokens = true,
-        MessageCardDynamicContext dynamicContext = default)
+        MessageCardDynamicContext dynamicContext = default,
+        bool compact = false)
     {
+        compactHand = compact;
         boundHandIndex = handIndex;
         planMark = null;
         boundInstance = instance;
@@ -293,6 +297,8 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         {
             isInteractable = false;
             isHovering = false;
+            hoverAmount = 0f;
+            rainWindowView?.ApplyHoverAndBorder(0f, 0f);
             if (button != null) button.interactable = false;
             if (canvasGroup != null) canvasGroup.alpha = 0.58f;
         }
@@ -364,6 +370,46 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         MessageSO data = instance.Data;
         Font uiFont = UIFontHelper.ResolveDefaultFont();
         Font narrativeFont = UIFontHelper.ResolveNarrativeFont();
+
+        if (visualRoot != null && MessageCardRainWindowView.EnsureAssetsLoaded())
+        {
+            if (rainWindowView == null)
+            {
+                rainWindowView = new MessageCardRainWindowView(visualRoot);
+                HideLegacyVisuals();
+                if (button != null)
+                {
+                    button.targetGraphic = rainWindowView.RaycastGraphic;
+                    button.transition = Selectable.Transition.None;
+                }
+            }
+
+            if (canvasGroup != null)
+                canvasGroup.alpha = 1f;
+
+            pulseMergeRing = false;
+            float previewHoverU = !Application.isPlaying && visualState == MessageCardVisualState.Hover
+                ? 1f
+                : Mathf.SmoothStep(0f, 1f, hoverAmount);
+            rainWindowView.Render(
+                instance,
+                fitState,
+                visualState,
+                currentDistance,
+                maxDistance,
+                currentBarrier,
+                boundQueueOrder,
+                planMark,
+                boundCanAfford,
+                boundDynamic,
+                styleSet,
+                instance.GetAgentLine(),
+                uiFont,
+                narrativeFont,
+                previewHoverU,
+                compactHand);
+            return;
+        }
 
         Color catColor = styleSet != null
             ? styleSet.GetCardColor(data.color)
@@ -1210,7 +1256,13 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         {
             // 始终锁死 localScale = (1,1,1)，仅做整数像素垂直抬升，杜绝悬停字糊！
             visualRoot.localScale = Vector3.one;
-            if (isSelected && isInteractable)
+            if (rainWindowView != null && Application.isPlaying)
+            {
+                float u = Mathf.SmoothStep(0f, 1f, hoverAmount);
+                float baseLift = isSelected && isInteractable ? 8f : 0f;
+                visualRoot.anchoredPosition = new Vector2(0f, Mathf.Round(Mathf.Max(baseLift, hoverLiftY * u)));
+            }
+            else if (isSelected && isInteractable)
                 visualRoot.anchoredPosition = new Vector2(0f, isHovering ? Mathf.Round(hoverLiftY) : 7f);
             else if (elevated)
                 visualRoot.anchoredPosition = new Vector2(0f, Mathf.Round(hoverLiftY));
@@ -1224,10 +1276,22 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         }
     }
 
-    // 两个图层随手牌池复用，不接收射线，也不参与布局计算。
+    // 02-渐隐雨窗卡面实例与悬停渐隐状态
+    private MessageCardRainWindowView rainWindowView;
     private RawImage rainLayer, voiceLayer;
     private float hoverAmount;
     private Color voiceTint;
+
+    private void HideLegacyVisuals()
+    {
+        if (visualRoot == null) return;
+        for (int i = 0; i < visualRoot.childCount; i++)
+        {
+            Transform child = visualRoot.GetChild(i);
+            if (rainWindowView != null && child == rainWindowView.Root) continue;
+            child.gameObject.SetActive(false);
+        }
+    }
 
     private static RawImage Decoration(RectTransform parent, string key)
     {
@@ -1244,6 +1308,25 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
     private void UpdateHoverArt()
     {
+        if (rainWindowView != null)
+        {
+            bool v2Active = isHovering && isInteractable && boundHandIndex >= 0 &&
+                boundInstance?.Data != null && baseVisualState != MessageCardVisualState.Locked;
+            if (!v2Active && hoverAmount <= 0f) return;
+
+            hoverAmount = Mathf.MoveTowards(hoverAmount, v2Active ? 1f : 0f, Time.unscaledDeltaTime / 0.22f);
+            float u = Mathf.SmoothStep(0f, 1f, hoverAmount);
+            rainWindowView.ApplyHoverAndBorder(u, Time.unscaledTime);
+
+            if (!travelling && visualRoot != null)
+            {
+                float baseLift = isSelected && isInteractable ? 8f : 0f;
+                visualRoot.localScale = Vector3.one;
+                visualRoot.anchoredPosition = new Vector2(0f, Mathf.Round(Mathf.Max(baseLift, hoverLiftY * u)));
+            }
+            return;
+        }
+
         bool active = isHovering && isInteractable && boundHandIndex >= 0 && titleText && tokenBadgeImage &&
             boundInstance?.Data != null && baseVisualState != MessageCardVisualState.Locked;
         if (!active && hoverAmount <= 0f) return;
@@ -1276,6 +1359,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     private void ResetVisualTransform()
     {
         hoverAmount = 0;
+        rainWindowView?.ApplyHoverAndBorder(0f, 0f);
         if (rainLayer) rainLayer.color = Color.clear;
         if (voiceLayer) voiceLayer.color = Color.clear;
         if (visualRoot != null)

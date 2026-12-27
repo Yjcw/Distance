@@ -39,7 +39,7 @@ public static class GameClockService
     }
 
     /// <summary>按章节配置设定故事起始日期与时刻（如 hhmm="23:18", dateText="2026/12/26"）</summary>
-    public static void SetStoryClock(string hhmm, string dateText = null)
+    public static void SetStoryClock(string hhmm, string dateText = null, bool forwardOnly = false)
     {
         int year = currentDateTime.Year;
         int month = currentDateTime.Month;
@@ -78,9 +78,23 @@ public static class GameClockService
             }
         }
 
-        currentDateTime = new DateTime(year, month, day, hour, minute, 0);
+        var target = new DateTime(year, month, day, hour, minute, 0);
+        if (forwardOnly && target <= currentDateTime) return;
+        currentDateTime = target;
         secondAccumulator = 0f;
         ClockChanged?.Invoke();
+    }
+
+    // 事件只配置钟点。比本章开场更早的钟点属于次日，不能用玩家当前时间判断跨日。
+    public static void AdvanceStoryEvent(string date, string startTime, string eventTime)
+    {
+        if (string.IsNullOrWhiteSpace(eventTime)) return;
+        if (!DateTime.TryParseExact(date + " " + eventTime, "yyyy/MM/dd HH:mm",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var target)) return;
+        if (DateTime.TryParseExact(date + " " + startTime, "yyyy/MM/dd HH:mm",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) && target < start)
+            target = target.AddDays(1);
+        SetStoryClock(eventTime, target.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture), forwardOnly: true);
     }
 
     public static void ApplyDefaultForStageId(string stageId)

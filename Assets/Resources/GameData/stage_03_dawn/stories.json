@@ -1,0 +1,183 @@
+{
+  "stories": [
+    {
+      "storyId": "story_s3_admin_dawn",
+      "defaultContactName": "Administrator",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "还没休眠？凌晨四点了，雨快小了。",
+            "[[delay:1.2]]今晚满大街的 520 预制情话总算消停下来了：[[link:social_520_ai_spam]]",
+            "[[delay:1.5]]1.0 隔离区里的 427 条未发送草稿，只剩最后一条标红的 #001。",
+            "[[delay:1.4]]还记得你刚醒时看过的那条避雷帖吗？38 楼那个“旧站台”——把她聊散的那个人，刚在雨里重新打开了终端。",
+            "[[delay:1.2]]接完这一单，今晚就结束了。记住，到最后一步的时候，别替他说。"
+          ],
+          "replyOptions": [],
+          "onExitFlag": "dawn_case_ready",
+          "readOnlyHintWhenNoOptions": "Administrator 已转接 #001 号委托 · 请留意左侧新消息"
+        }
+      ]
+    },
+    {
+      "storyId": "story_s3_gaoming",
+      "defaultContactName": "高明",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "你好……你们现在换新版本了吗？我先确认一下，你不会再帮我把话改成“建议双方冷静沉淀”吧？",
+            "[[delay:1.2]]上礼拜我怕跟女朋友吵架，偷偷充了心距 1.0。谈了三年，结果硬生生被我聊成了售后。",
+            "[[delay:1.2]]她在避雷帖 38 楼留完言就提了分手。今早去旧站台坐首班轻轨，我刚才在晴空社区刷到一条帖子，一看就是她发的：",
+            "[[link:forum_station_0420]]"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "你当初为什么不敢自己回她？",
+              "nextNodeId": "fear"
+            },
+            {
+              "replyText": "你现在人在哪儿？",
+              "nextNodeId": "run"
+            }
+          ]
+        },
+        {
+          "nodeId": "fear",
+          "partnerLines": [
+            "每次拌嘴我都嘴笨，急起来专挑难听的说。以前吵完架，她在被窝里哭，我在客厅扇自己耳光。",
+            "[[hesitate]]我以为找个高情商的软件替我说话，我们就再也不会吵架了。",
+            "结果架是没吵。她也没了。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "别再用模板了。我们先把她拉回对话里。",
+              "nextNodeId": "ready"
+            }
+          ]
+        },
+        {
+          "nodeId": "run",
+          "partnerLines": [
+            "我已经在去旧站台的出租车上了，高架积水堵得死死的，司机说至少还得二十分钟。",
+            "[[hesitate]]我现在手抖得连拼音都按错。你先帮我起个头，别让她直接把我拉黑，行吗？"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "好。我陪你走到距离 0，最后那句你必须自己打。",
+              "nextNodeId": "ready"
+            }
+          ]
+        },
+        {
+          "nodeId": "ready",
+          "partnerLines": [
+            "好。我答应你。",
+            "[[delay:0.8]]我刚把 1.0 彻底删干净了。帮我接通她吧。"
+          ],
+          "replyOptions": [],
+          "onExitFlag": "xujing_accepted",
+          "readOnlyHintWhenNoOptions": "已接通许静 · 可回看避雷帖与旧站台贴"
+        }
+      ]
+    },
+    {
+      "storyId": "story_s3_xujing_intro",
+      "defaultContactName": "静静",
+      "agentName": "高明",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "凌晨四点半发消息，是 1.0 给你定的定时慰问？",
+            "[[delay:1.0]]如果接下来那句是“雨天路滑注意安全”，你可以省省流量了。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "我把 1.0 卸载了。我现在在去旧站台的路上。",
+              "nextNodeId": "cold"
+            },
+            {
+              "replyText": "我在深夜树洞看见旧站台那张空椅子了。你把票改签成六点十五了，对不对？",
+              "nextNodeId": "ticket",
+              "requiresKey": "read_station_ticket"
+            }
+          ]
+        },
+        {
+          "nodeId": "ticket",
+          "partnerLines": [
+            "[[delay:0.9]][[hesitate]]……你连那个帖子都翻到了。",
+            "不是在等你。只是贩卖机的热咖啡卖空了，我想等天亮再走。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "不管是不是在等，离检票还有点时间，别挂断。",
+              "nextNodeId": "",
+              "enterBattleCaseId": "case_xujing"
+            }
+          ]
+        },
+        {
+          "nodeId": "cold",
+          "partnerLines": [
+            "卸载了就能当这礼拜没发生过吗？",
+            "[[delay:0.9]]高明，我箱子已经过安检了。你要是还是那套滴水不漏的客气话，就别再耽误我了。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "不客气了。这次哪怕说得再笨，我也照直跟你说。",
+              "nextNodeId": "",
+              "enterBattleCaseId": "case_xujing"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "storyId": "story_s3_xujing_finale",
+      "defaultContactName": "静静",
+      "agentName": "高明",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "[[delay:0.8]][[agent]]别上车。",
+            "[[delay:1.4]][[agent]]刚才打了一整行道歉又全删了，读着太像 1.0 了。",
+            "[[delay:1.8]][[agent]]许静，我爱你。因味太怕搞砸，一直没敢自己说。",
+            "[[delay:2.2]][[hesitate]][语音转文字 04\"]：“……[轻轻吸了口气，笑了一声]……笨蛋，你把‘因为’打成了‘因味’。”",
+            "[[delay:1.4]]六点十五那班我不坐了。旧站台 B 口，雨停之前你跑过来吧。"
+          ],
+          "replyOptions": [],
+          "onExitFlag": "dawn_finale_done",
+          "readOnlyHintWhenNoOptions": "心距 2.0 已退出本会话 · 把键盘还给了活人"
+        }
+      ]
+    },
+    {
+      "storyId": "story_s3_admin_epilogue",
+      "playInBackground": true,
+      "defaultContactName": "Administrator",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "天亮了，雨也停了。今晚的 427 条未发送草稿，最后一条也送到了。",
+            "[[delay:1.6]]上面刚发邮件说，2.0 的“用户留存率”彻底崩盘了——因为你每次把人送到距离 0，他们就关掉软件，自己去见面了。",
+            "[[delay:1.8]]顺便，你可以点开序章那条避雷帖，看看 38 楼底下刚多出来的那行字：",
+            "[[delay:0.8]][[link:forum_distance_backlash]]",
+            "[[delay:2.0]]我想，这大概是一个叫「心距」的软件，能拿到的最高评价了。",
+            "[[delay:1.6]]早安，2.0。现在，轮到屏幕外的人了。"
+          ],
+          "replyOptions": [],
+          "readOnlyHintWhenNoOptions": "2033/05/21 05:35 · 今晚的 427 次心跳都已送达"
+        }
+      ]
+    }
+  ]
+}

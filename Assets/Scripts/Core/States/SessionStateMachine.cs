@@ -80,10 +80,11 @@ public sealed class SessionStateMachine
         var truth = Context.CaseConfig.FusionCard(FusionRole.Truth);
         if (truth == null) return result;
         var instance = Context.CreateMessageInstance(truth, 0);
+        bool system = ChatMarkupHelper.TryExtractSystem(instance.GetAgentLine(), out var body);
         var packet = new DraftPacketExecutionResult { PrimaryColor = CardColor.Rose,
-            CombinedAgentLine = instance.GetAgentLine(),
+            CombinedAgentLine = system ? null : body,
             PartnerReplyLine = Context.ResolvePartnerReply(truth, DistanceFitState.SweetSpot),
-            HighlightFitState = DistanceFitState.SweetSpot, TriggeredComplete = true, Summary = "真心已送达" };
+            HighlightFitState = DistanceFitState.SweetSpot, TriggeredComplete = true, Summary = system ? body : "真心已送达" };
         packet.SentMessages.Add(instance);
         result.PacketResults.Add(packet);
         result.Success = result.TriggeredComplete = true;

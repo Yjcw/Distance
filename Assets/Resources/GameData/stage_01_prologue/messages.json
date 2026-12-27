@@ -215,9 +215,9 @@
       "requiresZeroBarrier": true,
       "autoRetrieveWhenReady": false,
       "agentLines": [
-        "其实一直想告诉你：我从来没怪过你，我真的很珍惜我们这段友谊。"
+        "小林，那天我该先抱抱你，听你把话说完。今天还一起走吗？"
       ],
-      "partnerSweetReply": "[[hesitate]]……谢谢你愿意把这句话说出来。我也一样，改天一起吃顿饭吧。",
+      "partnerSweetReply": "[[hesitate]]你往左看。我就在你旁边。",
       "partnerNormalReply": "",
       "partnerBacklashReply": "",
       "fusionRole": "Truth"

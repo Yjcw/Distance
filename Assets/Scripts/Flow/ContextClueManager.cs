@@ -5,8 +5,7 @@ using UnityEngine;
 /// <summary>
 /// 外部上下文采集与挂载管理器（纯 C# 运行时状态服务）：
 /// - 维护玩家已从外链/聊天中提取的上下文线索集合（Collected）与已勾选挂载进对战的集合（Mounted）；
-/// - 实现核心隐性博弈：每挂载一条外部上下文，消耗对应 contextTurnCost（缩短对战 maxContextTurns），
-///   换取开局破防 / 稳态 / 初始距离优化 / 专属话术注入与剧情分支标记。
+/// - 同时准备一条线索。融合关只在开战时读取所选解读，局中切换留待下场或重开。
 /// </summary>
 public static class ContextClueManager
 {
@@ -171,7 +170,7 @@ public static class ContextClueManager
         if (string.Equals(prevId, nextInterp.id, StringComparison.OrdinalIgnoreCase))
             return true;
 
-        if (MountedSet.Contains(key) && activeCase != null && activeCase.maxContextTurns > 0 && entry.AppliesToCase(activeCase))
+        if (MountedSet.Contains(key) && activeCase != null && !activeCase.UsesFusion && activeCase.maxContextTurns > 0 && entry.AppliesToCase(activeCase))
         {
             int oldCost = entry.GetEffectiveTurnCost(prevId);
             int newCost = Mathf.Max(0, nextInterp.contextTurnCost);
@@ -193,6 +192,7 @@ public static class ContextClueManager
     /// <summary>返回当前所有已挂载线索的上下文轮数总消耗（可选按指定对战关过滤适用项）</summary>
     public static int ComputeMountedTurnCost(SessionCaseSO caseConfig = null)
     {
+        if (caseConfig != null && caseConfig.UsesFusion) return 0;
         int total = 0;
         for (int i = 0; i < MountedOrder.Count; i++)
         {
@@ -208,7 +208,16 @@ public static class ContextClueManager
     public static int ComputeEffectiveMaxContextTurns(SessionCaseSO caseConfig)
     {
         if (caseConfig == null || caseConfig.maxContextTurns <= 0) return 0;
-        if (caseConfig.UsesFusion) return caseConfig.maxContextTurns;
+        if (caseConfig.UsesFusion)
+        {
+            var mod = BuildModifierForCase(caseConfig, out _);
+            int turns = caseConfig.maxContextTurns;
+            if (mod?.ActiveRules != null)
+                foreach (var rule in mod.ActiveRules)
+                    if (rule.ruleType == ClueBattleRuleType.ExtraContextTurn)
+                        turns += Mathf.Max(0, rule.ruleValue);
+            return turns;
+        }
         int cost = ComputeMountedTurnCost(caseConfig);
         return Mathf.Max(1, caseConfig.maxContextTurns - cost);
     }
@@ -249,10 +258,10 @@ public static class ContextClueManager
         }
 
         // 检查上下文窗口预算底线（若当前关有轮数限制且该线索适用于当前关，至少保留 1 轮上下文）
-        if (activeCase != null && activeCase.maxContextTurns > 0 && entry.AppliesToCase(activeCase))
+        if (activeCase != null && !activeCase.UsesFusion && activeCase.maxContextTurns > 0 && entry.AppliesToCase(activeCase))
         {
             int entryCost = entry.GetEffectiveTurnCost(GetSelectedInterpretationId(key));
-            int nextCost = ComputeMountedTurnCost(activeCase) + entryCost;
+            int nextCost = entryCost;
             if (activeCase.maxContextTurns - nextCost < 1)
             {
                 failReason = $"上下文窗口不足：本场至少需保留 1 轮可用上下文（基础 {activeCase.maxContextTurns} 轮）";
@@ -290,16 +299,10 @@ public static class ContextClueManager
             if (entry == null || !entry.AppliesToCase(caseConfig)) continue;
 
             appliedClues.Add(entry);
-            if (caseConfig.UsesFusion)
-            {
-                var choice = GetSelectedInterpretation(entry);
-                mod.PreferSpace = choice == null || choice.GetBattleRuleType() == ClueBattleRuleType.PreferSpace;
-                return mod;
-            }
             ClueInterpretationEntry interp = GetSelectedInterpretation(entry);
             if (interp != null)
             {
-                mod.ContextTurnReduction += Mathf.Max(0, interp.contextTurnCost);
+                if (!caseConfig.UsesFusion) mod.ContextTurnReduction += Mathf.Max(0, interp.contextTurnCost);
                 mod.InitialBarrierReduction += Mathf.Max(0, interp.initialBarrierReduction);
                 mod.BonusStability += interp.bonusStability;
                 mod.InitialDistanceShift += interp.initialDistanceShift;
@@ -326,7 +329,7 @@ public static class ContextClueManager
             }
             else
             {
-                mod.ContextTurnReduction += Mathf.Max(0, entry.contextTurnCost);
+                if (!caseConfig.UsesFusion) mod.ContextTurnReduction += Mathf.Max(0, entry.contextTurnCost);
                 mod.InitialBarrierReduction += Mathf.Max(0, entry.initialBarrierReduction);
                 mod.BonusStability += entry.bonusStability;
                 mod.InitialDistanceShift += entry.initialDistanceShift;

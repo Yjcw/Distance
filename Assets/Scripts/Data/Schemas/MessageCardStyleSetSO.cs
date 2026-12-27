@@ -203,12 +203,12 @@ public class MessageCardStyleSetSO : ScriptableObject
     public Color disabledChipText = new Color(0.612f, 0.651f, 0.714f, 1f);
     public Color currentDistanceRingColor = new Color(0.137f, 0.169f, 0.227f, 0.85f);
 
-    [Header("新颜色体系 5 色主色（暖橙 / 青绿 / 靛紫 / 玫瑰 / 灰雾）")]
-    public Color warmColor = new Color(0.918f, 0.345f, 0.047f, 1f);    // #EA580C
-    public Color coolColor = new Color(0.051f, 0.580f, 0.533f, 1f);    // #0D9488
-    public Color insightColor = new Color(0.310f, 0.275f, 0.898f, 1f); // #4F46E5
-    public Color roseColor = new Color(0.882f, 0.114f, 0.282f, 1f);    // #E11D48
-    public Color grayColor = new Color(0.392f, 0.455f, 0.545f, 1f);    // #64748B
+    [Header("新颜色体系 5 色主色（暖橙 / 青绿 / 靛紫 / 玫瑰 / 灰雾 · 02-渐隐雨窗）")]
+    public Color warmColor = new Color32(164, 74, 36, 255);    // #A44A24
+    public Color coolColor = new Color32(34, 108, 97, 255);    // #226C61
+    public Color insightColor = new Color32(99, 87, 136, 255); // #635788
+    public Color roseColor = new Color32(168, 50, 84, 255);    // #A83254
+    public Color grayColor = new Color32(88, 100, 94, 255);    // #58645E
 
     [Header("6 类消息分类强调色（兼容旧引用）")]
     public Color approachColor = new Color(0.231f, 0.510f, 0.965f, 1f);
@@ -235,12 +235,12 @@ public class MessageCardStyleSetSO : ScriptableObject
     {
         switch (color)
         {
-            case CardColor.Warm: return new Color(0.918f, 0.345f, 0.047f, 1f);    // #EA580C
-            case CardColor.Cool: return new Color(0.051f, 0.580f, 0.533f, 1f);    // #0D9488
-            case CardColor.Insight: return new Color(0.310f, 0.275f, 0.898f, 1f); // #4F46E5
-            case CardColor.Rose: return new Color(0.882f, 0.114f, 0.282f, 1f);    // #E11D48
-            case CardColor.Gray: return new Color(0.392f, 0.455f, 0.545f, 1f);    // #64748B
-            default: return new Color(0.918f, 0.345f, 0.047f, 1f);
+            case CardColor.Warm: return new Color32(164, 74, 36, 255);    // #A44A24
+            case CardColor.Cool: return new Color32(34, 108, 97, 255);    // #226C61
+            case CardColor.Insight: return new Color32(99, 87, 136, 255); // #635788
+            case CardColor.Rose: return new Color32(168, 50, 84, 255);    // #A83254
+            case CardColor.Gray: return new Color32(88, 100, 94, 255);    // #58645E
+            default: return new Color32(164, 74, 36, 255);
         }
     }
 
@@ -248,12 +248,12 @@ public class MessageCardStyleSetSO : ScriptableObject
     {
         switch (color)
         {
-            case CardColor.Warm: return new Color(1.000f, 0.969f, 0.929f, 1f);    // #FFF7ED
-            case CardColor.Cool: return new Color(0.941f, 0.992f, 0.980f, 1f);    // #F0FDFA
-            case CardColor.Insight: return new Color(0.933f, 0.949f, 1.000f, 1f); // #EEF2FF
-            case CardColor.Rose: return new Color(1.000f, 0.945f, 0.949f, 1f);    // #FFF1F2
-            case CardColor.Gray: return new Color(0.945f, 0.961f, 0.976f, 1f);    // #F1F5F9
-            default: return new Color(1.000f, 0.969f, 0.929f, 1f);
+            case CardColor.Warm: return new Color32(250, 230, 211, 255);    // #FAE6D3
+            case CardColor.Cool: return new Color32(220, 238, 231, 255);    // #DCEEE7
+            case CardColor.Insight: return new Color32(236, 230, 245, 255); // #ECE6F5
+            case CardColor.Rose: return new Color32(252, 230, 236, 255);    // #FCE6EC
+            case CardColor.Gray: return new Color32(234, 236, 232, 255);    // #EAECE8
+            default: return new Color32(250, 230, 211, 255);
         }
     }
 

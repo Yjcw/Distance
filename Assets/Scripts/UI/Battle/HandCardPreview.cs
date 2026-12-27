@@ -63,6 +63,20 @@ public readonly struct HandCardPreview
             effects.SequenceRoleWillTrigger = DraftQueueResolver.TriggersSequence(card, first, last);
             if (effects.SequenceRoleWillTrigger) AccumulateEffectDeltas(card.sequenceBonusEffects, ref effects);
         }
+        if (ctx.FusionClue != null && Fit != DistanceFitState.Locked)
+        {
+            if (slot != null) effects.BonusBarrierDelta -= slot.ClueBarrierBonus;
+            else if (canAppend && CanAfford)
+            {
+                int after = Barrier;
+                var changes = card.GetEffectsFor(Fit);
+                if (changes != null)
+                    foreach (var change in changes)
+                        if (change.type == SessionEffectType.ModifyBarrier)
+                            after = System.Math.Max(0, after + change.amount);
+                effects.BonusBarrierDelta -= FusionTurn.ClueBonus(ctx, queue, card, after);
+            }
+        }
         if (card.fusionRole == FusionRole.Empathy) effects.BonusDistanceDelta = ctx.EmpathyStep;
         Effects = effects;
     }

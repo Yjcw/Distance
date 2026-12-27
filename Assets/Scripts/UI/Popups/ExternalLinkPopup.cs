@@ -1144,7 +1144,7 @@ public class ExternalLinkPopup : MonoBehaviour
         ContextClueManager.CountCollectedInLink(currentEntry, out int collected, out int total);
         if (collected == 0 && total > 0)
         {
-            ShowToast("点击正文或评论中的琥珀色高亮词句即可提取上下文");
+            ShowToast("把鼠标移到棕色词句上，点击即可提取上下文");
             return;
         }
         GameEventBus.Publish(new ContextClueDrawerRequestedEvent());
@@ -1168,11 +1168,11 @@ public class ExternalLinkPopup : MonoBehaviour
             {
                 ClueInterpretationEntry active = ContextClueManager.GetSelectedInterpretation(entry);
                 string badge = active != null && !string.IsNullOrWhiteSpace(active.ruleBadgeName) ? active.ruleBadgeName : active?.DisplayStanceName;
-                hoverClueStatusHint = $"✓ 已按「{badge}」视角收录「{entry.DisplayTitle}」· 点击可重新选择语义解读立场";
+                hoverClueStatusHint = $"✓ 已收录「{badge}」· {entry.ScopeLabel} · 点击查看加成";
             }
             else
             {
-                hoverClueStatusHint = $"✦ 点击选择多义解读视角：「{entry.DisplayTitle}」（共 {entry.interpretations.Length} 种立场 · 可随时在上下文库切换）";
+                hoverClueStatusHint = $"✦ 点击提取「{entry.DisplayTitle}」· {entry.ScopeLabel} · 可选 {entry.interpretations.Length} 种战斗加成";
             }
         }
         else if (alreadyCollected)

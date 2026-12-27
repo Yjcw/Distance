@@ -154,6 +154,9 @@ public static class GameDataLoader
         public string discoveryKey;
         public string discoveryMessageId;
         public int discoveryTurn;
+        public string noiseMessageId;
+        public int[] noiseTurns;
+        public string[] noiseReplies;
         public string briefingText;
         public string contactName;
         public string avatarResourcePath;
@@ -538,6 +541,9 @@ public static class GameDataLoader
         so.discoveryKey = dto.discoveryKey;
         so.discoveryMessageId = dto.discoveryMessageId;
         so.discoveryTurn = dto.discoveryTurn;
+        so.noiseMessageId = dto.noiseMessageId;
+        so.noiseTurns = dto.noiseTurns;
+        so.noiseReplies = dto.noiseReplies;
         so.briefingText = dto.briefingText;
         so.contactName = dto.contactName;
         so.openingPartnerMessage = dto.openingPartnerMessage;

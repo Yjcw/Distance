@@ -3,11 +3,10 @@ using System.Collections.Generic;
 
 /// <summary>
 /// 开战前由外部上下文挂载系统注入的可选修正参数（缺省为 null，不影响基础战斗规则）：
-/// 每挂载外部情报可缩短可用上下文轮数（ContextTurnReduction），换取破防/稳态/距离或专属话术优势。
+/// 融合关带入所选解读的被动加成，经典关另可配置轮数消耗。
 /// </summary>
 public sealed class SessionContextModifier
 {
-    public bool PreferSpace;
     public int ContextTurnReduction;
     public int InitialBarrierReduction;
     public int BonusStability;
@@ -64,6 +63,29 @@ public sealed class SessionContext
     public const int TurnLimit = 10;
     public bool UsesFusion { get; private set; }
     private bool discoveryDrawn;
+    internal int LastListenTurn { get; set; }
+    public int NoiseIndex => UsesFusion && CurrentBarrier > 0 && CurrentContextTurn < MaxContextTurns &&
+        CaseConfig.noiseTurns != null ? Array.IndexOf(CaseConfig.noiseTurns, CurrentContextTurn) : -1;
+
+    internal void ResolveNoise(PartnerTurnResult turn)
+    {
+        int index = NoiseIndex;
+        if (index < 0) return;
+        var card = CaseConfig.FindExtraMessage(CaseConfig.noiseMessageId);
+        if (!card || card.color != CardColor.Gray) return;
+        if (LastListenTurn == CurrentContextTurn)
+        {
+            turn.Summary = $"你认真听完了，这轮没有产生「{card.displayName}」。";
+            return;
+        }
+        if (CaseConfig.noiseReplies != null && index < CaseConfig.noiseReplies.Length)
+            turn.ExtraReply = CaseConfig.noiseReplies[index];
+        var instance = CreateMessageInstance(card, index);
+        drawPile.Add(instance);
+        transfers?.Add(CardTransfers.Kind.Inject, instance);
+        turn.InjectedCount++;
+        turn.Summary = $"「{card.displayName}」加入待抽牌顶 · 弃置或用倾听消耗即可移出";
+    }
     public bool ReadyForTruth => UsesFusion && Outcome == SessionOutcome.Ongoing && CurrentBarrier == 0 && CurrentDistance == 0;
     public bool CanPlan => UsesFusion && Outcome == SessionOutcome.Ongoing && !ReadyForTruth && CurrentContextTurn > 0;
     public int EmpathyStep { get; set; }
@@ -134,6 +156,14 @@ public sealed class SessionContext
     public bool DiscardHandOnEndTurn => CaseConfig != null ? CaseConfig.EffectiveDiscardHandOnEndTurn : !UsesFusion;
     public bool RefillHandToLimit => CaseConfig != null ? CaseConfig.EffectiveRefillToLimit : UsesFusion;
     public int DiscardTokenCost => CaseConfig != null ? Math.Max(0, CaseConfig.discardTokenCost) : 1;
+    // 同时只带一个解读。一次成功提交会结束本轮，预览、撤回、融合和跳过均不扣次数。
+    public const int ClueUseLimit = 3;
+    public int ClueUses { get; private set; }
+    internal ActiveClueRule FusionClue => UsesFusion && activeClueRules.Count > 0 ? activeClueRules[0] : null;
+    internal void SpendClueUse() => ClueUses++;
+    public int FirstDropSaving => ClueUses < ClueUseLimit && FusionClue?.ruleType == ClueBattleRuleType.DiscardDiscount
+        ? Math.Min(DiscardTokenCost, Math.Max(0, FusionClue.ruleValue)) : 0;
+    public int NextDropCost(int marked) => DiscardTokenCost - (marked == 0 ? FirstDropSaving : 0);
     public int MaxDiscardPerTurn => CaseConfig != null ? Math.Max(0, CaseConfig.maxDiscardPerTurn) : 0;
     public bool ExhaustSentCards => CaseConfig != null && CaseConfig.exhaustSentCards;
     public int PendingNextTurnBonusDraw { get; private set; }
@@ -146,7 +176,7 @@ public sealed class SessionContext
         {
             int baseTurns = BaseMaxContextTurns;
             if (baseTurns <= 0) return 0;
-            if (UsesFusion) return baseTurns;
+            if (UsesFusion) return baseTurns + Math.Max(0, GetClueRuleTotalValue(ClueBattleRuleType.ExtraContextTurn));
             return Math.Max(1, baseTurns - ContextTurnReduction);
         }
     }
@@ -179,9 +209,10 @@ public sealed class SessionContext
         BattleGeneration++;
         OpeningTransfers = transfers = null;
         discoveryDrawn = false;
+        LastListenTurn = -1;
         EmpathyStep = 0;
-        bool preferSpace = modifier?.PreferSpace == true;
-        if (UsesFusion) modifier = null; // Fixed budget and deck. Only the preparation colour carries over.
+        ClueUses = 0;
+        if (caseConfig.isTrainingStage) modifier = null;
         rng = seed.HasValue ? new Random(seed.Value) : new Random();
         nextInstanceId = 1;
 
@@ -229,34 +260,11 @@ public sealed class SessionContext
 
         if (caseConfig.starterMessages != null)
         {
-            int expressIdx = -1, spaceIdx = -1;
-            if (UsesFusion && preferSpace)
-            {
-                for (int i = 0; i < caseConfig.starterMessages.Count; i++)
-                {
-                    MessageSO m = caseConfig.starterMessages[i].message;
-                    if (m == null) continue;
-                    if (expressIdx < 0 && m.fusionRole == FusionRole.Express) expressIdx = i;
-                    else if (spaceIdx < 0 && m.fusionRole == FusionRole.Space) spaceIdx = i;
-                }
-            }
-
             for (int i = 0; i < caseConfig.starterMessages.Count; i++)
             {
                 MessageDeckEntry entry = caseConfig.starterMessages[i];
                 if (entry.message == null || entry.count <= 0) continue;
-                int copies = entry.count;
-                if (preferSpace && expressIdx >= 0 && spaceIdx >= 0)
-                {
-                    int expCnt = caseConfig.starterMessages[expressIdx].count;
-                    int spCnt = caseConfig.starterMessages[spaceIdx].count;
-                    if (expCnt > spCnt)
-                    {
-                        if (i == expressIdx) copies = spCnt;
-                        else if (i == spaceIdx) copies = expCnt;
-                    }
-                }
-                for (int copy = 0; copy < copies; copy++)
+                for (int copy = 0; copy < entry.count; copy++)
                     drawPile.Add(CreateMessageInstance(entry.message, copy));
             }
         }
@@ -444,10 +452,20 @@ public sealed class SessionContext
             BattleBuffIconType iconType = ResolveClueRuleIconType(rule.ruleType);
             string badge = string.IsNullOrWhiteSpace(rule.badgeName) ? rule.ruleType.ToString() : rule.badgeName.Trim();
 
+            string badgeText = badge;
+            if (UsesFusion)
+            {
+                if (rule.ruleType == ClueBattleRuleType.ExtraContextTurn) badgeText += $" +{rule.ruleValue}轮";
+                else if (ClueUses >= ClueUseLimit) badgeText += " · 已用完";
+                else if (preview != null && preview.ClueSlot >= 0)
+                    badgeText += $" · 第{preview.ClueSlot+1}句 −{preview.Slots[preview.ClueSlot].ClueBarrierBonus}";
+                else if (preview != null && preview.DropSaving > 0) badgeText += $" · 省{preview.DropSaving}费";
+                else badgeText += $" · 余{ClueUseLimit-ClueUses}次";
+            }
             list.Add(new BattleBuffDescriptor
             {
                 Id = $"clue_{rule.clueId}_{rule.interpretationId}",
-                BadgeText = badge,
+                BadgeText = badgeText,
                 Title = string.IsNullOrWhiteSpace(rule.sourceLabel) ? badge : $"{badge} · {rule.sourceLabel}",
                 Description = string.IsNullOrWhiteSpace(rule.description) ? "外部上下文解读生效中" : rule.description.Trim(),
                 Source = BattleBuffSource.ContextClue,
@@ -495,6 +513,10 @@ public sealed class SessionContext
     {
         switch (ruleType)
         {
+            case ClueBattleRuleType.DiscardDiscount: return BattleBuffIconType.TokenRefund;
+            case ClueBattleRuleType.SpeakAfterSpace: return BattleBuffIconType.MergeBonus;
+            case ClueBattleRuleType.ListenBonus:
+            case ClueBattleRuleType.OpenWithSpace: return BattleBuffIconType.ShieldLeaf;
             case ClueBattleRuleType.BonusBarrierPerMerge: return BattleBuffIconType.MergeBonus;
             case ClueBattleRuleType.CoolProtectsNext: return BattleBuffIconType.ShieldLeaf;
             case ClueBattleRuleType.DisableAutoMergeForPacketBonus: return BattleBuffIconType.MultiBubble;
@@ -728,6 +750,16 @@ public sealed class SessionContext
             return null;
 
         MessageSO data = hand[handIndex].Data;
+        if (UsesFusion && CanPlan)
+        {
+            var plan = FusionTurn.Preview(this, new[] { handIndex }, null, null);
+            return new MessagePreview {
+                CanSend = plan.CanCommit, CanAfford = !plan.HasTokenDeficit,
+                FitState = plan.Slots.Count > 0 ? plan.Slots[0].FitState : DistanceFitState.Locked,
+                PredictedDistance = plan.PredictedDistance, PredictedBarrierDelta = plan.PredictedBarrierDelta,
+                PredictedDistanceIsDanger = CurrentIntent != null && CurrentIntent.IsDanger(plan.PredictedDistance, MaxDistance)
+            };
+        }
         DistanceFitState fit = data.EvaluateFit(CurrentDistance, MaxDistance, CurrentBarrier);
         bool canAfford = CurrentTokens >= data.tokenCost;
         bool canSend = fit != DistanceFitState.Locked && canAfford && (!UsesFusion || CanPlan);

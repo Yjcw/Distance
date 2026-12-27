@@ -61,7 +61,7 @@ public class ClueInterpretationEntry
         if (GetBattleRuleType() != ClueBattleRuleType.None)
         {
             string badge = !string.IsNullOrWhiteSpace(ruleBadgeName) ? ruleBadgeName.Trim() : DisplayStanceName;
-            parts.Add($"规则【{badge}】");
+            parts.Add($"加成【{badge}】");
         }
         if (initialBarrierReduction > 0) parts.Add($"开局心防 -{initialBarrierReduction}");
         if (bonusStability > 0) parts.Add($"稳定度 +{bonusStability}");
@@ -122,9 +122,19 @@ public class ContextClueEntry
         return Mathf.Max(0, contextTurnCost);
     }
 
+    public string ScopeLabel => targetCaseId?.Trim() switch
+    {
+        "case_xiaolin" => "小林专属",
+        "case_mom" => "妈妈专属",
+        "case_xujing" => "许静专属",
+        null or "" => "正式对战通用",
+        _ => "限定对话"
+    };
+
     public bool AppliesToCase(SessionCaseSO caseConfig)
     {
         if (caseConfig == null) return true;
+        if (caseConfig.isTrainingStage) return false;
         if (string.IsNullOrWhiteSpace(targetCaseId)) return true;
         return string.Equals(targetCaseId.Trim(), caseConfig.caseId, StringComparison.OrdinalIgnoreCase);
     }
@@ -172,8 +182,8 @@ public static class ContextClueRegistry
     private const string TagPrefix = "[[clue:";
     private const string TagSuffix = "]]";
 
-    public const string UncollectedRichColorHex = "#B45309";
-    public const string CollectedRichColorHex = "#047857";
+    public const string UncollectedRichColorHex = "#92623D";
+    public const string CollectedRichColorHex = "#427568";
 
     private static readonly Dictionary<string, ContextClueEntry> Entries = new Dictionary<string, ContextClueEntry>(StringComparer.OrdinalIgnoreCase);
     private static readonly List<string> OrderedIds = new List<string>();
@@ -274,7 +284,7 @@ public static class ContextClueRegistry
             sourceLabel = string.IsNullOrWhiteSpace(sourceLabel) ? "外部摘录" : sourceLabel.Trim(),
             sourceLinkId = sourceLinkId ?? string.Empty,
             targetCaseId = string.Empty,
-            contextTurnCost = 1,
+            contextTurnCost = 0,
             initialBarrierReduction = 2,
             battleOpeningNote = $"已载入上下文【{title}】：开局心防 -2"
         };
@@ -380,12 +390,12 @@ public static class ContextClueRegistry
 
     /// <summary>
     /// 将含 [[clue:id|高亮文案]] 的原始文本构造成带颜色富文本字符串，并输出每个线索片段在富文本中的精确起止索引
-    /// （供 InlineClueTextHighlighter 叠加高亮底色与点击命中检测）。
+    /// （供 InlineClueTextHighlighter 悬停提示与点击命中检测）。
     /// </summary>
     public static string BuildRichTextWithSpans(
         string rawText,
         Func<string, bool> isCollectedPredicate,
-        out List<ParsedClueSpan> spans)
+        out List<ParsedClueSpan> spans, int hoveredSpan = -1)
     {
         spans = new List<ParsedClueSpan>();
         if (string.IsNullOrEmpty(rawText)) return string.Empty;
@@ -423,7 +433,9 @@ public static class ContextClueRegistry
             }
 
             bool collected = isCollectedPredicate != null && isCollectedPredicate(clueId);
-            string colorHex = collected ? CollectedRichColorHex : UncollectedRichColorHex;
+            string colorHex = spans.Count == hoveredSpan
+                ? (collected ? "#00785B" : "#C35409")
+                : (collected ? CollectedRichColorHex : UncollectedRichColorHex);
             string prefixTag = $"<color={colorHex}>";
             const string suffixTag = "</color>";
 

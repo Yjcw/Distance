@@ -229,13 +229,60 @@ public sealed class MainMenuView : MonoBehaviour
         ApplyMenuVisuals();
     }
 
-    private void BuildSettingsModal(Font serifFont, Font uiFont)
+    private static MainMenuView gameSettings;
+    public static bool GameSettingsOpen => gameSettings != null && gameSettings.IsAnyModalOpen;
+
+    public static void CloseGameSettings()
     {
-        settingsModal = CreateModalShell("SettingsModal", 400f, 290f, () => CloseModals(), out RectTransform card);
+        if (gameSettings) gameSettings.CloseModals();
+    }
+
+    public static void ShowGameSettings(Transform canvas)
+    {
+        if (GameSettingsOpen) return;
+        var root = new GameObject("InGameSettings", typeof(RectTransform));
+        root.layer = canvas.gameObject.layer;
+        var rect = (RectTransform)root.transform;
+        rect.SetParent(canvas, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        var view = root.AddComponent<MainMenuView>();
+        // 只复用设置卡片，不创建封面，也不接管主菜单的按键与下雨动画。
+        view.enabled = false;
+        view.rootRect = rect;
+        gameSettings = view;
+        view.BuildSettingsModal(UIFontHelper.ResolveNarrativeFont(), UIFontHelper.ResolveDefaultFont(), true);
+        view.OpenSettingsModal();
+    }
+
+    private void BuildSettingsModal(Font serifFont, Font uiFont, bool inGame = false)
+    {
+        settingsModal = CreateModalShell("SettingsModal", 400f, 402f, () => CloseModals(), out RectTransform card);
 
         Text heading = CreateMenuText(card, "Heading", "设  置", serifFont, 26, Ivory, FontStyle.Normal);
         SetCenteredTop(heading.rectTransform, 320f, 40f, 28f);
 
+        if (inGame)
+        {
+            var motion = CreateMenuText(card, "MotionLabel", "低动效", serifFont, 20, Ivory, FontStyle.Normal);
+            SetCenteredTop(motion.rectTransform, 316f, 44f, 88f);
+            motion.alignment = TextAnchor.MiddleLeft;
+            Text value = null;
+            var toggle = CreateDialogTextButton(card, "Motion", BattleCardMotion.Reduced ? "已开启" : "已关闭",
+                serifFont, 19, 130f, 44f, () =>
+                {
+                    BattleCardMotion.SetReduced(!BattleCardMotion.Reduced);
+                    value.text = BattleCardMotion.Reduced ? "已开启" : "已关闭";
+                });
+            value = toggle.GetComponentInChildren<Text>(true);
+            value.alignment = TextAnchor.MiddleRight;
+            var buttonRect = (RectTransform)toggle.transform;
+            SetCenteredTop(buttonRect, 130f, 44f, 88f);
+            buttonRect.anchoredPosition += Vector2.right * 93f;
+        }
+        else
+        {
         // 行 1：雨速
         GameObject row1 = new GameObject("Row_RainSpeed", typeof(RectTransform));
         row1.layer = gameObject.layer;
@@ -270,12 +317,45 @@ public sealed class MainMenuView : MonoBehaviour
         rainSpeedValueText.rectTransform.anchoredPosition = Vector2.zero;
         rainSpeedValueText.rectTransform.sizeDelta = new Vector2(54f, 40f);
 
-        // 行 2：显示（全屏切换）
+        }
+
+        void VolumeRow(string key, string label, float top, float level, Action<float> change)
+        {
+            var row = new GameObject(key, typeof(RectTransform));
+            row.layer = gameObject.layer;
+            var rect = (RectTransform)row.transform;
+            rect.SetParent(card, false);
+            SetCenteredTop(rect, 316f, 44f, top);
+            var title = CreateMenuText(rect, "Label", label, serifFont, 20, Ivory, FontStyle.Normal);
+            title.alignment = TextAnchor.MiddleLeft;
+            var t = title.rectTransform;
+            t.anchorMin = t.anchorMax = t.pivot = new Vector2(0, .5f);
+            t.anchoredPosition = Vector2.zero;
+            t.sizeDelta = new Vector2(70f, 40f);
+            var slider = CreateCleanSlider(rect, 165f);
+            var s = (RectTransform)slider.transform;
+            s.anchorMin = s.anchorMax = s.pivot = new Vector2(.5f, .5f);
+            s.anchoredPosition = new Vector2(8, 0);
+            slider.maxValue = 100;
+            slider.wholeNumbers = true;
+            slider.value = Mathf.Round(level * 100f);
+            var val = CreateMenuText(rect, "Val", $"{slider.value:0}%", uiFont, 15, SubIvory, FontStyle.Normal);
+            val.alignment = TextAnchor.MiddleRight;
+            var v = val.rectTransform;
+            v.anchorMin = v.anchorMax = v.pivot = new Vector2(1, .5f);
+            v.anchoredPosition = Vector2.zero;
+            v.sizeDelta = new Vector2(54f, 40f);
+            slider.onValueChanged.AddListener(n => { change(n / 100f); val.text = $"{n:0}%"; });
+        }
+        VolumeRow("Music", "音乐", 144f, GameFeedbackRouter.MusicLevel, GameFeedbackRouter.SetMusic);
+        VolumeRow("Effects", "音效", 200f, GameFeedbackRouter.EffectsLevel, GameFeedbackRouter.SetEffects);
+
+        // 显示（全屏切换）
         GameObject row2 = new GameObject("Row_Display", typeof(RectTransform));
         row2.layer = gameObject.layer;
         RectTransform r2 = (RectTransform)row2.transform;
         r2.SetParent(card, false);
-        SetCenteredTop(r2, 316f, 44f, 144f);
+        SetCenteredTop(r2, 316f, 44f, 256f);
 
         Text dispLbl = CreateMenuText(r2, "Label", "显示", serifFont, 20, Ivory, FontStyle.Normal);
         dispLbl.alignment = TextAnchor.MiddleLeft;
@@ -291,9 +371,9 @@ public sealed class MainMenuView : MonoBehaviour
         if (fullscreenBtnText != null) fullscreenBtnText.alignment = TextAnchor.MiddleRight;
 
         // 分割线 + 返回按钮
-        CreateDivider(card, 316f, 208f);
+        CreateDivider(card, 316f, 320f);
         Button backBtn = CreateDialogTextButton(card, "BackBtn", "返  回", serifFont, 20, 140f, 44f, CloseModals);
-        SetCenteredTop((RectTransform)backBtn.transform, 140f, 44f, 224f);
+        SetCenteredTop((RectTransform)backBtn.transform, 140f, 44f, 336f);
 
         settingsModal.SetActive(false);
     }
@@ -495,6 +575,12 @@ public sealed class MainMenuView : MonoBehaviour
 
     private void CloseModals()
     {
+        if (gameSettings == this)
+        {
+            gameSettings = null;
+            CloseImmediate();
+            return;
+        }
         if (settingsModal != null) settingsModal.SetActive(false);
         if (exitModal != null) exitModal.SetActive(false);
     }
