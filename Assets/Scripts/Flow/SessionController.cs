@@ -126,7 +126,7 @@ public class SessionController : MonoBehaviour
 
     private void Update()
     {
-        if (bootView != null) return;
+        if (mainMenuView != null || bootView != null) return;
         Keyboard kb = Keyboard.current;
         if (kb == null) return;
 
@@ -203,7 +203,20 @@ public class SessionController : MonoBehaviour
 
     #region 供 ChapterFlowController / 外部系统调用的调度 API
 
+    private MainMenuView mainMenuView;
     private PrologueBootView bootView;
+
+    public void ShowMainMenu(Action onStartGame)
+    {
+        if (hudView == null || mainMenuView != null) return;
+        var canvas = hudView.GetComponentInParent<Canvas>();
+        if (canvas == null) return;
+        mainMenuView = MainMenuView.Show(canvas.rootCanvas.transform, () =>
+        {
+            mainMenuView = null;
+            onStartGame?.Invoke();
+        });
+    }
 
     public void PlayPrologueBoot(StageConfigSO stage)
     {
@@ -222,6 +235,11 @@ public class SessionController : MonoBehaviour
 
     public void ClearAllConversations()
     {
+        if (mainMenuView != null)
+        {
+            mainMenuView.CloseImmediate();
+            mainMenuView = null;
+        }
         if (bootView != null)
         {
             bootView.Cancel();

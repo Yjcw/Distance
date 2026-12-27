@@ -54,9 +54,15 @@ public class ChapterFlowController : MonoBehaviour
         else if (initialStage != null)
             StartStage(initialStage, clearExistingConversations: true);
 
-        // 只在冷启动时播放。调试重载、章节推进与对战重开都不重播。
+        // 只在冷启动时显示雨中主菜单封面，点击「开始游戏」后衔接序章冷启动自检。调试重载、章节推进与对战重开都不重播。
         if (currentStage != null && currentStage.stageId == "stage_01_prologue")
-            sessionController.PlayPrologueBoot(currentStage);
+        {
+            sessionController.ShowMainMenu(() =>
+            {
+                if (this != null && currentStage != null && currentStage.stageId == "stage_01_prologue")
+                    sessionController.PlayPrologueBoot(currentStage);
+            });
+        }
     }
 
     [ContextMenu("调试：重新加载 JSON 配置并重开")]

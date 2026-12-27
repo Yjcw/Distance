@@ -4,25 +4,24 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-/// <summary>序章冷启动。只呈现自检，实际的记录和来信计时仍由会话系统管理。</summary>
+/// <summary>序章冷启动自检页：纯暗色极简终端，仅呈现自检进度条与自检字样。</summary>
 [RequireComponent(typeof(CanvasRenderer))]
 public sealed class PrologueBootView : Graphic, IPointerClickHandler
 {
     private const float WarnAt = 2.55f;
     private const float ReadyAt = 4.65f;
     private const float FadeAt = 5.35f;
-    private const float FadeDuration = 0.78f;
-    private const float TrackWidth = 650f;
-    private static readonly Color Ink = new Color32(13, 28, 34, 255);
-    private static readonly Color Ivory = new Color32(255, 249, 231, 255);
+    private const float FadeDuration = 0.72f;
+    private const float TrackWidth = 620f;
+    private static readonly Color Ink = new Color32(7, 15, 18, 255);
+    private static readonly Color Ivory = new Color32(246, 242, 228, 255);
     private static readonly Color Mint = new Color32(165, 225, 208, 255);
     private static readonly Color Amber = new Color32(255, 191, 122, 255);
 
     private Image backdrop;
-    private RawImage street;
     private CanvasGroup foreground;
     private RectTransform panel;
-    private Text title, subtitle, phase, percent, first, second, warning, skip, clock;
+    private Text phase, percent, first, second, warning, skip;
     private string warningLine, connecting;
     private Action openMemo;
     private float elapsed, progress;
@@ -33,14 +32,10 @@ public sealed class PrologueBootView : Graphic, IPointerClickHandler
     {
         var root = Layer<Image>(canvas, "PrologueBoot");
         root.color = Ink;
-        var photo = Layer<RawImage>(root.transform, "Window");
-        photo.texture = Resources.Load<Texture2D>("UI/Posts/Post_Xiaolin_Rain");
-        photo.enabled = photo.texture != null;
-        photo.raycastTarget = false;
+        root.transform.SetAsLastSibling();
 
         var view = Layer<PrologueBootView>(root.transform, "SelfCheck");
         view.backdrop = root;
-        view.street = photo;
         view.openMemo = onReady;
         view.Build(stage, memo);
         view.DrawFrame();
@@ -65,28 +60,24 @@ public sealed class PrologueBootView : Graphic, IPointerClickHandler
         panel = (RectTransform)new GameObject("Terminal", typeof(RectTransform)).transform;
         panel.gameObject.layer = gameObject.layer;
         panel.SetParent(transform, false);
-        panel.anchorMin = panel.anchorMax = new Vector2(0.087f, 0.5f);
-        panel.pivot = new Vector2(0, 0.5f);
-        panel.sizeDelta = new Vector2(TrackWidth, 560);
+        panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
+        panel.pivot = new Vector2(0.5f, 0.5f);
+        panel.sizeDelta = new Vector2(TrackWidth, 320f);
         panel.anchoredPosition = Vector2.zero;
 
-        clock = Label("Clock", stage.storyDate + "     " + stage.storyStartTime, 23, 0, 0, Ivory);
-        subtitle = Label("Version", "D  I  S  T  A  N  C  E      /      2.0", 23, 4, 225, Mint);
-        title = Label("Title", "心 距", 132, -5, 114, Ivory);
-        title.font = UIFontHelper.ResolveNarrativeFont();
-        phase = Label("Phase", "系统自检", 30, 0, -23, Ivory);
-        percent = Label("Progress", "", 25, 0, -23, Mint, true);
-        first = Label("Agent", "沟通代理「心距 2.0」已唤醒", 26, 32, -113, Ivory);
-        second = Label("Mode", "已进入纯文本模式", 26, 32, -165, Ivory);
+        phase = Label("Phase", "系统自检", 28, 0, 86f, Ivory);
+        percent = Label("Progress", "0%", 24, 0, 86f, Mint, true);
+        first = Label("Agent", "沟通代理「心距 2.0」已唤醒", 23, 28, -2f, Ivory);
+        second = Label("Mode", "已进入纯文本模式", 23, 28, -50f, Ivory);
         warningLine = ReadWarning(memo);
-        warning = Label("Cache", warningLine, 26, 32, -224, Amber);
+        warning = Label("Cache", warningLine, 22, 28, -104f, Amber);
         warning.horizontalOverflow = HorizontalWrapMode.Wrap;
         warning.resizeTextForBestFit = true;
-        warning.resizeTextMinSize = 20;
-        warning.resizeTextMaxSize = 26;
-        warning.rectTransform.sizeDelta = new Vector2(TrackWidth - 28, 80);
+        warning.resizeTextMinSize = 18;
+        warning.resizeTextMaxSize = 23;
+        warning.rectTransform.sizeDelta = new Vector2(TrackWidth - 28f, 72f);
         connecting = "正在接入" + memo.DisplayName;
-        skip = Label("Skip", "点击或按空格跳过", 22, 0, 0, Ivory, true);
+        skip = Label("Skip", "点击或按空格跳过", 18, 0, 0, Ivory, true);
     }
 
     private static string ReadWarning(ConversationRecord memo)
@@ -150,8 +141,7 @@ public sealed class PrologueBootView : Graphic, IPointerClickHandler
             if (skipping) elapsed = Mathf.Max(elapsed, FadeAt);
             float t = Mathf.InverseLerp(FadeAt, FadeAt + fade, elapsed);
             foreground.alpha = 1f - Smooth(t, 0f, 0.65f);
-            street.color = WithAlpha(Color.white, 1f - Smooth(t, 0f, 0.85f));
-            backdrop.color = WithAlpha(Color.Lerp(Ink, Ivory, t), 1f - Smooth(t, 0.35f, 1f));
+            backdrop.color = WithAlpha(Color.Lerp(Ink, Ivory, t * 0.35f), 1f - Smooth(t, 0.28f, 1f));
             if (t >= 1f) Cancel();
             return;
         }
@@ -174,20 +164,11 @@ public sealed class PrologueBootView : Graphic, IPointerClickHandler
     {
         var bounds = rectTransform.rect;
         if (bounds.width < 1 || bounds.height < 1) return;
-        float scale = Mathf.Min(1f, bounds.width * 0.84f / TrackWidth, bounds.height / 790f);
+        float scale = Mathf.Min(1f, bounds.width * 0.84f / TrackWidth, bounds.height / 640f);
         panel.localScale = Vector3.one * scale;
-        float insetY = bounds.height * 0.432f / scale;
-        clock.rectTransform.anchoredPosition = new Vector2(0, insetY);
-        skip.rectTransform.anchoredPosition = new Vector2(bounds.width * 0.826f / scale - TrackWidth, -insetY);
-
-        if (street.texture != null)
-        {
-            float aspect = bounds.width / bounds.height * street.texture.height / street.texture.width;
-            float w = Mathf.Min(1, aspect);
-            float h = Mathf.Min(1, 1f / aspect);
-            street.uvRect = new Rect((1 - w) * 0.55f, (1 - h) * 0.5f, w, h);
-            street.color = WithAlpha(Color.white, Smooth(elapsed, 0, 1.2f));
-        }
+        float bottomY = -bounds.height * 0.43f / scale;
+        float rightEdgeOffset = (bounds.width * 0.45f / scale) - TrackWidth * 0.5f;
+        skip.rectTransform.anchoredPosition = new Vector2(rightEdgeOffset, bottomY);
 
         // 自检停在缓存异常上，再恢复到 100%。
         progress = 0.82f * Smooth(elapsed, 0.45f, WarnAt + 0.2f)
@@ -202,64 +183,42 @@ public sealed class PrologueBootView : Graphic, IPointerClickHandler
         }
         phase.text = elapsed >= ReadyAt ? connecting : "系统自检";
         percent.color = accent;
-        float appear = Smooth(elapsed, 0.15f, 1.1f);
-        title.rectTransform.anchoredPosition = new Vector2(-5, 114 - 18 * (1 - appear));
-        title.canvasRenderer.SetAlpha(appear);
-        subtitle.canvasRenderer.SetAlpha(Smooth(elapsed, 0.3f, 1.2f));
-        clock.canvasRenderer.SetAlpha(0.82f * appear);
-        skip.canvasRenderer.SetAlpha(0.79f * appear);
+        float appear = Smooth(elapsed, 0.12f, 0.72f);
+        skip.canvasRenderer.SetAlpha(0.55f * appear);
         phase.canvasRenderer.SetAlpha(appear);
         percent.canvasRenderer.SetAlpha(appear);
-        first.canvasRenderer.SetAlpha(Smooth(elapsed, 0.92f, 1.38f));
-        second.canvasRenderer.SetAlpha(Smooth(elapsed, 1.65f, 2.08f));
+        first.canvasRenderer.SetAlpha(Smooth(elapsed, 0.85f, 1.28f));
+        second.canvasRenderer.SetAlpha(Smooth(elapsed, 1.55f, 1.98f));
         warning.canvasRenderer.SetAlpha(Smooth(elapsed, WarnAt, WarnAt + 0.28f));
         SetVerticesDirty();
     }
 
-    // 由同一张 uGUI 网格绘制窗外的雨、自检轨道和指示灯，不占用游戏随机数序列。
+    // 仅绘制居中的自检进度条轨道与状态指示灯。
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
         if (panel == null) return;
-        Rect r = rectTransform.rect;
-        var dark = WithAlpha(Ink, 0.96f);
-        var middle = WithAlpha(Ink, 0.79f);
-        var light = WithAlpha(Ink, 0.1f);
-        float edge = Mathf.Min(r.xMax, panel.localPosition.x + TrackWidth * panel.localScale.x * 0.75f);
-        Quad(vh, r.xMin, edge, r.yMin, r.yMax, dark, middle);
-        Quad(vh, edge, r.xMax, r.yMin, r.yMax, middle, light);
-        float rain = Smooth(elapsed, 0f, 1.15f);
-        for (int i = 0; i < 135; i++)
-        {
-            float depth = Mathf.Repeat(i * 0.618034f, 1f);
-            float y = Mathf.Repeat(i * 79.231f - elapsed * (0.41f + depth * 0.9f), 1f);
-            float x = Mathf.Repeat(i * 0.41421f + y * 0.065f, 1f);
-            float brightness = rain * Smooth(x, 0.16f, 0.61f) * (0.045f + 0.2f * depth);
-            var drop = WithAlpha(Ivory, brightness);
-            float len = 11f + depth * 49f;
-            float left = r.xMin + x * r.width;
-            float bottom = r.yMin - len + y * (r.height + len);
-            Quad(vh, left, left + 0.75f + depth, bottom, bottom + len,
-                drop, drop, len * 0.065f * r.width / r.height, true);
-        }
 
         float s = panel.localScale.x;
-        float start = panel.localPosition.x;
-        float end = start + TrackWidth * s;
+        float start = -TrackWidth * 0.5f * s;
+        float end = TrackWidth * 0.5f * s;
         float head = Mathf.Lerp(start, end, progress);
-        float track = -66f * s;
-        Color line = WithAlpha(Ivory, rain * 0.28f);
-        var signal = WithAlpha(percent.color, rain);
-        Quad(vh, start, end, track - s, track + s, line, line);
-        Quad(vh, start, head, track - s, track + s, signal, signal);
-        Dot(vh, head, track, 5f * s, signal);
-        Dot(vh, start + 6*s, -113*s, 5*s, WithAlpha(Mint, Smooth(elapsed, 0.88f, 1.2f)));
-        Dot(vh, start + 6*s, -165*s, 5*s, WithAlpha(Mint, Smooth(elapsed, 1.6f, 1.95f)));
+        float trackY = 42f * s;
+        float appear = Smooth(elapsed, 0.12f, 0.72f);
+
+        Color line = WithAlpha(Ivory, appear * 0.24f);
+        var signal = WithAlpha(percent.color, appear);
+        Quad(vh, start, end, trackY - 1.5f * s, trackY + 1.5f * s, line, line);
+        Quad(vh, start, head, trackY - 1.5f * s, trackY + 1.5f * s, signal, signal);
+        Dot(vh, head, trackY, 4.5f * s, signal);
+
+        Dot(vh, start + 6f * s, -2f * s, 4.5f * s, WithAlpha(Mint, Smooth(elapsed, 0.82f, 1.15f)));
+        Dot(vh, start + 6f * s, -50f * s, 4.5f * s, WithAlpha(Mint, Smooth(elapsed, 1.52f, 1.88f)));
         if (warningLine.Length > 0 && elapsed > WarnAt)
         {
             float pulse = 0.5f + 0.5f * Mathf.Cos((elapsed - WarnAt) * 7f);
-            Dot(vh, start + 6*s, -224*s, (9 + 6 * pulse)*s, WithAlpha(Amber, pulse * 0.25f));
-            Dot(vh, start + 6*s, -224*s, 6*s, Amber);
+            Dot(vh, start + 6f * s, -104f * s, (8.5f + 5.5f * pulse) * s, WithAlpha(Amber, pulse * 0.25f));
+            Dot(vh, start + 6f * s, -104f * s, 5.5f * s, Amber);
         }
     }
 
