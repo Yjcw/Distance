@@ -7,13 +7,13 @@
       "platformName": "微光动态",
       "urlDisplay": "https://moment.link/p/xiaolin-0924",
       "cardTitle": "「有些话当面说不出口，只能在雨夜写给自己」",
-      "cardSnippet": "有时候觉得，越是亲近的人，越容易用讲道理的方式把对方推远……",
+      "cardSnippet": "我以前特别爱听我们家门锁响。那种钥匙转半圈卡一下，还得把门往里顶的声音。",
       "authorName": "小林",
       "authorHandle": "@lin_rain",
       "publishTime": "2033-05-19 23:42 · 来自 桌面端 · 朋友可见",
       "authorAvatarPath": "",
       "postTitle": "有些话当面说不出口，只能在雨夜写给自己",
-      "postBody": "降温的晚上总容易想起以前一起走回宿舍的路。\n\n那天其实我也不是想吵架，只是[[clue:clue_xiaolin_burnout|刚被项目组否定了一整天，情绪绷到极点]]，最不想听到的就是“你当时如果换个做法就好了”。道理我全都懂，可那一刻我只是希望有人先问一句“你是不是也很累”。\n\n话赶话说到最后，两边都沉默下来。现在反而不知道该怎么先发第一条消息了。",
+      "postBody": "我以前特别爱听我们家门锁响。那种钥匙转半圈卡一下，还得把门往里顶的声音。\n\n那天[[clue:clue_xiaolin_burnout|刚被项目组否定了一整天，情绪绷到极点]]。盼了一路，回家终于能跟人骂两句了。\n\n开了门，人家第一句就说，早叫你换个做法。\n\n在楼下坐四十分钟了。刚才灯灭了，跺了一脚。楼上跟着跺了一脚。也不知道谁。",
       "tags": [
         "#深夜碎碎念",
         "#有些话没说出口",
@@ -21,21 +21,60 @@
       ],
       "imageResourcePath": "UI/Posts/Post_Xiaolin_Rain",
       "likeCount": 14,
-      "commentCount": 2,
+      "commentCount": 0,
       "repostCount": 1,
       "comments": [
         {
           "authorName": "阿哲",
           "timeText": "2033-05-19 23:58",
-          "content": "抱抱你，大家都是太熟了反而忘了先安抚情绪。等气消了好好聊聊，他肯定也不是故意的。",
+          "content": "你俩还打算一三五用厨房，二四六用客厅啊？",
           "replies": [
             {
               "authorName": "小林",
               "replyToAuthor": "阿哲",
-              "timeText": "2033-05-20 00:12",
-              "content": "嗯……[[clue:clue_xiaolin_wants_step|其实我也在等一个台阶，只是怕他又一上来跟我讲大道理]]。",
-              "likeCount": 6,
+              "timeText": "2033-05-20 00:02",
+              "content": "星期天轮谁？",
               "isAuthor": true
+            },
+            {
+              "authorName": "阿哲",
+              "replyToAuthor": "小林",
+              "timeText": "2033-05-20 00:04",
+              "content": "星期天我去你家，坐中间。",
+              "isAuthor": false,
+              "readKey": "read_azhe"
+            },
+            {
+              "authorName": "小林",
+              "replyToAuthor": "阿哲",
+              "timeText": "2033-05-20 00:12",
+              "content": "……[[clue:clue_xiaolin_wants_step|其实我也在等一个台阶，只是怕他又一上来跟我讲大道理]]。",
+              "isAuthor": true,
+              "likeCount": 6
+            },
+            {
+              "authorName": "小林",
+              "replyToAuthor": "阿哲",
+              "timeText": "2033-05-20 22:51",
+              "content": "星期天吃火锅。你坐中间。",
+              "isAuthor": true,
+              "requiresKey": "rain_hotpot"
+            },
+            {
+              "authorName": "阿哲",
+              "replyToAuthor": "小林",
+              "timeText": "2033-05-20 22:51",
+              "content": "和好了？",
+              "isAuthor": false,
+              "requiresKey": "rain_hotpot"
+            },
+            {
+              "authorName": "小林",
+              "replyToAuthor": "阿哲",
+              "timeText": "2033-05-20 22:51",
+              "content": "你手长，够得着插座。",
+              "isAuthor": true,
+              "requiresKey": "rain_hotpot"
             }
           ]
         }
@@ -48,7 +87,7 @@
       "platformName": "晨曦都市报",
       "urlDisplay": "https://news.chenxi.cn/city/20330520-storm520",
       "cardTitle": "强对流暴雨突袭中心城区：520 无人机告白秀紧急取消，中环全息巨幕现间歇性雪花",
-      "cardSnippet": "市气象台发布暴雨黄色预警与雷电大风预警，晚高峰高架多处积水，户外全息商业演艺活动已全部叫停。",
+      "cardSnippet": "滨江无人机告白秀取消。中环全息巨幕出现间歇性雪花，地铁延长运营三十分钟。",
       "authorName": "晨曦都市报 · 城事记者 林岚",
       "authorHandle": "本市气象与城事频道",
       "publishTime": "2033-05-20 19:25 · 城事快讯 · 阅读 9.3万",
@@ -63,7 +102,7 @@
       ],
       "imageResourcePath": "",
       "likeCount": 612,
-      "commentCount": 5,
+      "commentCount": 0,
       "repostCount": 284,
       "comments": [
         {
@@ -75,7 +114,7 @@
         {
           "authorName": "赛博冤种99号",
           "timeText": "2033-05-20 20:12 · 滨江",
-          "content": "笑不活了，哥们花 888 买的中环大屏 10 秒全息告白弹幕，刚亮出“我爱”两个字就被一道雷劈成雪花屏了……这算不算老天爷帮我省了次社死？",
+          "content": "我花 888 买了中环大屏十秒钟。亮到「我爱」俩字就花屏了。现在全城都知道我爱，没人知道我爱谁。",
           "likeCount": 418,
           "replies": [
             {
@@ -91,14 +130,34 @@
               "timeText": "2033-05-20 20:24 · 滨江",
               "content": "别说了，公司群里已经有人截到图做成表情包了，今晚准备连夜换城市生活。",
               "likeCount": 54
+            },
+            {
+              "authorName": "今晚也不回家",
+              "replyToAuthor": "赛博冤种99号",
+              "timeText": "2033-05-20 21:23",
+              "content": "能退吗？",
+              "isAuthor": false
+            },
+            {
+              "authorName": "赛博冤种99号",
+              "replyToAuthor": "今晚也不回家",
+              "timeText": "2033-05-20 21:29",
+              "content": "给了张补播券。限今晚。她明天早班，已经回去睡了。",
+              "isAuthor": false
             }
           ]
         },
         {
           "authorName": "一碗热汤面",
           "timeText": "2033-05-20 20:36 · 东港",
-          "content": "其实下场暴雨也挺好的。平时满大街 24 小时闪着霓虹广告催着人消费、催着人完美，[[clue:clue_520_storm_quiet|总算有一晚能稍微消停一会儿，听听雨声了]]。",
+          "content": "街上放了一天的情歌。[[clue:clue_520_storm_quiet|总算能听听雨声了]]。",
           "likeCount": 295
+        },
+        {
+          "authorName": "小陈不吃香菜",
+          "timeText": "2033-05-20 21:32",
+          "content": "有人知道无人机退票的入口在哪吗？本来打算今天求婚的。",
+          "likeCount": 16
         }
       ]
     },

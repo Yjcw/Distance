@@ -123,27 +123,64 @@ public static class GameDataLoader
     }
 
     [Serializable]
+    private class CardDialogueOverrideDto
+    {
+        public string messageId;
+        public string[] agentLines;
+        public string partnerSweetReply;
+        public string partnerNormalReply;
+        public string partnerBacklashReply;
+    }
+
+    [Serializable]
+    private class BattleScriptRuleDto
+    {
+        public string scriptName;
+        public string onceGroup;
+        public string trigger;
+        public int turnNumber;
+        public string cardId;
+        public bool triggerOnce = true;
+        public bool lockDuringLines = true;
+        public string[] lines;
+    }
+
+    [Serializable]
     private class CaseDto
     {
         public string caseId;
         public string caseTitle;
         public bool isTrainingStage;
+        public string discoveryKey;
+        public string discoveryMessageId;
+        public int discoveryTurn;
         public string briefingText;
         public string contactName;
         public string avatarResourcePath;
         public string openingPartnerMessage;
+        public string[] openingPartnerMessages;
         public int maxDistance = 4;
         public int minLockedDistance = 1;
         public int initialDistance = 3;
         public int maxBarrier = 12;
         public int maxStability = 15;
         public int tokensPerTurn = 3;
+        public int handLimit = 5;
         public int handDrawCount = 4;
+        public string handDrawMode;
+        public int discardTokenCost = 1;
+        public int maxDiscardPerTurn = 0;
+        public bool exhaustSentCards;
         public int maxContextTurns = 10;
+        public DeckEntryDto[] starterHand;
         public DeckEntryDto[] starterMessages;
+        public DeckEntryDto[] starterDiscard;
+        public DeckEntryDto[] starterExhaust;
         public string[] extraMessageIds;
         public string[] intentLoopIds;
         public PartnerTraitDto[] battleTraits;
+        public CardDialogueOverrideDto[] cardDialogueOverrides;
+        public BattleScriptRuleDto[] battleScripts;
     }
 
     [Serializable]
@@ -157,6 +194,7 @@ public static class GameDataLoader
     {
         public string replyText;
         public string nextNodeId;
+        public string requiresKey;
         public string emitFlag;
         public string enterBattleCaseId;
         public string postReplyReadOnlyHint;
@@ -177,6 +215,8 @@ public static class GameDataLoader
     private class StoryDto
     {
         public string storyId;
+        public string agentName;
+        public bool playInBackground;
         public string defaultContactName;
         public string avatarResourcePath;
         public string entryNodeId;
@@ -225,6 +265,8 @@ public static class GameDataLoader
         public string triggerType;
         public string triggerConversationId;
         public string triggerFlag;
+        public string storyTime;
+        public string unlockKey;
         public bool triggerOnce = true;
         public float delaySeconds;
         public StageActionDto[] actions;
@@ -493,9 +535,23 @@ public static class GameDataLoader
         so.caseId = dto.caseId;
         so.caseTitle = dto.caseTitle;
         so.isTrainingStage = dto.isTrainingStage;
+        so.discoveryKey = dto.discoveryKey;
+        so.discoveryMessageId = dto.discoveryMessageId;
+        so.discoveryTurn = dto.discoveryTurn;
         so.briefingText = dto.briefingText;
         so.contactName = dto.contactName;
         so.openingPartnerMessage = dto.openingPartnerMessage;
+        so.openingPartnerMessages = new List<string>();
+        if (dto.openingPartnerMessages != null && dto.openingPartnerMessages.Length > 0)
+        {
+            for (int i = 0; i < dto.openingPartnerMessages.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(dto.openingPartnerMessages[i]))
+                    so.openingPartnerMessages.Add(dto.openingPartnerMessages[i]);
+            }
+            if (string.IsNullOrWhiteSpace(so.openingPartnerMessage) && so.openingPartnerMessages.Count > 0)
+                so.openingPartnerMessage = so.openingPartnerMessages[0];
+        }
         if (!string.IsNullOrWhiteSpace(dto.avatarResourcePath))
             so.contactAvatar = Resources.Load<Sprite>(dto.avatarResourcePath);
 
@@ -505,22 +561,18 @@ public static class GameDataLoader
         so.maxBarrier = Mathf.Max(1, dto.maxBarrier);
         so.maxStability = Mathf.Max(1, dto.maxStability);
         so.tokensPerTurn = Mathf.Max(1, dto.tokensPerTurn);
+        so.handLimit = Mathf.Max(0, dto.handLimit);
         so.handDrawCount = Mathf.Max(1, dto.handDrawCount);
+        so.handDrawMode = ParseEnum(dto.handDrawMode, HandDrawMode.Auto);
+        so.discardTokenCost = Mathf.Max(0, dto.discardTokenCost);
+        so.maxDiscardPerTurn = Mathf.Max(0, dto.maxDiscardPerTurn);
+        so.exhaustSentCards = dto.exhaustSentCards;
         so.maxContextTurns = Mathf.Max(0, dto.maxContextTurns);
 
-        so.starterMessages = new List<MessageDeckEntry>();
-        if (dto.starterMessages != null)
-        {
-            for (int i = 0; i < dto.starterMessages.Length; i++)
-            {
-                DeckEntryDto entry = dto.starterMessages[i];
-                if (entry == null || string.IsNullOrWhiteSpace(entry.messageId)) continue;
-                if (data.Messages.TryGetValue(entry.messageId, out MessageSO msg))
-                    so.starterMessages.Add(new MessageDeckEntry { message = msg, count = Mathf.Max(1, entry.count) });
-                else
-                    Debug.LogWarning($"[GameDataLoader] Case '{dto.caseId}' 引用了未找到的 messageId: '{entry.messageId}'");
-            }
-        }
+        so.starterHand = BuildDeckEntries(dto.starterHand, data, dto.caseId, "starterHand");
+        so.starterMessages = BuildDeckEntries(dto.starterMessages, data, dto.caseId, "starterMessages");
+        so.starterDiscard = BuildDeckEntries(dto.starterDiscard, data, dto.caseId, "starterDiscard");
+        so.starterExhaust = BuildDeckEntries(dto.starterExhaust, data, dto.caseId, "starterExhaust");
 
         so.extraMessagePool = new List<MessageSO>();
         if (dto.extraMessageIds != null)
@@ -564,7 +616,73 @@ public static class GameDataLoader
             }
         }
 
+        so.cardDialogueOverrides = new List<CaseCardDialogueOverride>();
+        if (dto.cardDialogueOverrides != null)
+        {
+            for (int i = 0; i < dto.cardDialogueOverrides.Length; i++)
+            {
+                CardDialogueOverrideDto od = dto.cardDialogueOverrides[i];
+                if (od == null || string.IsNullOrWhiteSpace(od.messageId)) continue;
+                List<string> cleanedLines = null;
+                if (od.agentLines != null && od.agentLines.Length > 0)
+                {
+                    cleanedLines = new List<string>(od.agentLines.Length);
+                    for (int k = 0; k < od.agentLines.Length; k++)
+                        if (!string.IsNullOrWhiteSpace(od.agentLines[k])) cleanedLines.Add(od.agentLines[k]);
+                }
+                so.cardDialogueOverrides.Add(new CaseCardDialogueOverride
+                {
+                    messageId = od.messageId,
+                    agentLines = cleanedLines != null && cleanedLines.Count > 0 ? cleanedLines.ToArray() : null,
+                    partnerSweetReply = od.partnerSweetReply ?? string.Empty,
+                    partnerNormalReply = od.partnerNormalReply ?? string.Empty,
+                    partnerBacklashReply = od.partnerBacklashReply ?? string.Empty
+                });
+            }
+        }
+
+        so.battleScripts = new List<BattleScriptRule>();
+        if (dto.battleScripts != null)
+        {
+            for (int i = 0; i < dto.battleScripts.Length; i++)
+            {
+                BattleScriptRuleDto bd = dto.battleScripts[i];
+                if (bd == null || bd.lines == null || bd.lines.Length == 0) continue;
+                List<string> cleaned = new List<string>(bd.lines.Length);
+                for (int k = 0; k < bd.lines.Length; k++)
+                    if (!string.IsNullOrWhiteSpace(bd.lines[k])) cleaned.Add(bd.lines[k]);
+                if (cleaned.Count == 0) continue;
+                so.battleScripts.Add(new BattleScriptRule
+                {
+                    scriptName = bd.scriptName ?? string.Empty,
+                    onceGroup = bd.onceGroup,
+                    trigger = ParseEnum(bd.trigger, BattleScriptTrigger.OnTurnStart),
+                    turnNumber = Mathf.Max(0, bd.turnNumber),
+                    cardId = bd.cardId ?? string.Empty,
+                    triggerOnce = bd.triggerOnce,
+                    lockDuringLines = bd.lockDuringLines,
+                    lines = cleaned.ToArray()
+                });
+            }
+        }
+
         return so;
+    }
+
+    private static List<MessageDeckEntry> BuildDeckEntries(DeckEntryDto[] entries, LoadedCampaignData data, string caseId, string fieldName)
+    {
+        List<MessageDeckEntry> list = new List<MessageDeckEntry>();
+        if (entries == null) return list;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            DeckEntryDto entry = entries[i];
+            if (entry == null || string.IsNullOrWhiteSpace(entry.messageId)) continue;
+            if (data.Messages.TryGetValue(entry.messageId, out MessageSO msg))
+                list.Add(new MessageDeckEntry { message = msg, count = Mathf.Max(1, entry.count) });
+            else
+                Debug.LogWarning($"[GameDataLoader] Case '{caseId}' 的 {fieldName} 引用了未找到的 messageId: '{entry.messageId}'");
+        }
+        return list;
     }
 
     private static StoryDialogueSO BuildStorySO(StoryDto dto, LoadedCampaignData data)
@@ -572,6 +690,8 @@ public static class GameDataLoader
         StoryDialogueSO so = ScriptableObject.CreateInstance<StoryDialogueSO>();
         so.name = dto.storyId;
         so.storyId = dto.storyId;
+        so.agentName = dto.agentName;
+        so.playInBackground = dto.playInBackground;
         so.defaultContactName = dto.defaultContactName;
         so.entryNodeId = string.IsNullOrWhiteSpace(dto.entryNodeId) ? "start" : dto.entryNodeId;
         if (!string.IsNullOrWhiteSpace(dto.avatarResourcePath))
@@ -607,6 +727,7 @@ public static class GameDataLoader
                         node.replyOptions.Add(new StoryReplyOption
                         {
                             replyText = rd.replyText,
+                            requiresKey = rd.requiresKey,
                             nextNodeId = rd.nextNodeId,
                             emitFlag = rd.emitFlag,
                             enterBattleCase = enterBattle,
@@ -647,6 +768,8 @@ public static class GameDataLoader
                     triggerType = ParseEnum(rd.triggerType, StageTriggerType.OnStoryFlag),
                     triggerConversationId = rd.triggerConversationId,
                     triggerFlag = rd.triggerFlag,
+                    storyTime = rd.storyTime,
+                    unlockKey = rd.unlockKey,
                     triggerOnce = rd.triggerOnce,
                     delaySeconds = Mathf.Max(0f, rd.delaySeconds),
                     actions = new List<StageRuleAction>()

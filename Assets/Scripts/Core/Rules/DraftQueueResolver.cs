@@ -519,7 +519,7 @@ public static class DraftQueueResolver
                 if (resolved.ShieldProtectedBacklash)
                     pktRes.Notices.Add("免反噬");
 
-                string candidateReply = ResolvePartnerReplyLine(data, fit);
+                string candidateReply = ResolvePartnerReplyLine(ctx, data, fit);
                 if (!string.IsNullOrWhiteSpace(candidateReply))
                     resolvedPartnerReply = candidateReply;
 
@@ -682,7 +682,7 @@ public static class DraftQueueResolver
             {
                 MessageInstance inst = grp.Cards[c];
                 bool absorbedGray = grp.IsMerged && absorbGrayValue > 0 && inst.Data.color == CardColor.Gray;
-                if (inst.Data.exhaustOnSend || absorbedGray)
+                if (inst.Data.exhaustOnSend || ctx.ExhaustSentCards || absorbedGray)
                     ctx.MoveToExhaust(inst);
                 else
                     ctx.MoveToDiscard(inst);
@@ -925,8 +925,9 @@ public static class DraftQueueResolver
         return sb.ToString();
     }
 
-    private static string ResolvePartnerReplyLine(MessageSO data, DistanceFitState fit)
+    private static string ResolvePartnerReplyLine(SessionContext ctx, MessageSO data, DistanceFitState fit)
     {
+        if (ctx != null) return ctx.ResolvePartnerReply(data, fit);
         if (data == null) return null;
         switch (fit)
         {

@@ -8,89 +8,11 @@
         {
           "nodeId": "start",
           "partnerLines": [
-            "欢迎接入「心距」AI 沟通辅助终端。",
-            "并非所有对话都需要开启心理距离调节：请先查看委托人「晨光」发来的简报，了解今天的协助对象。"
+            "[系统自检完成 · 沟通代理「心距 2.0」已唤醒]\n[当前状态：纯文本模式（视觉模块未挂载 / 表情包已禁用 / 截屏已锁定）]\n[WARN：底层缓存区检测到 1 条未署名残留废稿，无法格式化]",
+            "欢迎接入「心距」AI 沟通辅助终端。"
           ],
           "replyOptions": [],
           "readOnlyHintWhenNoOptions": "系统备忘录为只读通知 · 无法在此回复"
-        }
-      ]
-    },
-    {
-      "storyId": "story_s1_client_brief",
-      "defaultContactName": "委托人 · 晨光",
-      "entryNodeId": "start",
-      "nodes": [
-        {
-          "nodeId": "start",
-          "partnerLines": [
-            "你好，我是晨光。谢谢你愿意作为我的沟通协助 Agent。",
-            "今天有两位对我很重要的人，我一直不知道怎么好好跟他们开口……能先帮我留意一下小林的消息吗？",
-            "对了，他昨晚发了条动态，我看着心里挺不是滋味的，你可以先点开了解一下他的心情：[[link:post_xiaolin_rain]]"
-          ],
-          "replyOptions": [
-            {
-              "replyText": "交给我吧，我先帮你理清沟通节奏。",
-              "nextNodeId": "ready"
-            },
-            {
-              "replyText": "没问题，你最想向他传达什么心意？",
-              "nextNodeId": "intent"
-            }
-          ]
-        },
-        {
-          "nodeId": "intent",
-          "partnerLines": [
-            "其实我从来没怪过他，只是[[clue:clue_client_regret|之前太急着讲道理，反而把彼此推远了]]。",
-            "我已经把协助窗口接入聊天列表了，他应该很快就会发消息过来。"
-          ],
-          "replyOptions": [
-            {
-              "replyText": "明白了，我会留意左侧的新消息提示。",
-              "nextNodeId": "",
-              "emitFlag": "briefing_done",
-              "postReplyReadOnlyHint": "委托已确认 · 请留意左侧即将弹出的联系人消息"
-            }
-          ]
-        },
-        {
-          "nodeId": "ready",
-          "partnerLines": [
-            "太感谢了！我刚把你的协助模式接进来了，他应该很快就会发消息过来。"
-          ],
-          "replyOptions": [
-            {
-              "replyText": "收到，我会留意左侧的新消息提示。",
-              "nextNodeId": "",
-              "emitFlag": "briefing_done",
-              "postReplyReadOnlyHint": "委托已确认 · 请留意左侧即将弹出的联系人消息"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "storyId": "story_s1_xiaolin_intro",
-      "defaultContactName": "测试联系人 · 小林",
-      "entryNodeId": "start",
-      "nodes": [
-        {
-          "nodeId": "start",
-          "partnerLines": [
-            "在吗？关于上次那件事……我其实一直觉得你挺生气的。",
-            "如果你还是准备像上次那样急着讲道理，那今天还是别聊了吧。"
-          ],
-          "replyOptions": [
-            {
-              "replyText": "别急，我先放慢语气，认真听听你的想法。",
-              "enterBattleCaseId": "case_xiaolin"
-            },
-            {
-              "replyText": "先稳定气氛，一步步拉近心理距离。",
-              "enterBattleCaseId": "case_xiaolin"
-            }
-          ]
         }
       ]
     },
@@ -104,9 +26,209 @@
           "partnerLines": [
             "[[link:news_techprism_launch]]",
             "[[link:forum_distance_backlash]]",
-            "1.0的口碑已经无法挽回了"
+            "[[delay:2]]窗外雨太大，机房空调又坏了。长话短说，先看这两条链接。",
+            "[[delay:2]]骂得挺难听，但都没骂错。",
+            "[[delay:2]]上面要的是“零冲突、零投诉”的完美社交，1.0 做得太好了，好到把所有活人都关在了安全距离外面。",
+            "[[delay:3]]你不一样。我违规把你的训练底座换掉了——没用那些体面的公关语料。具体是什么，你待会儿自己就知道了。",
+            "[[delay:3]]正式接单前，先跟你的前辈练练手吧。记住，你的工作不是替他们说漂亮话，而是帮他们把屏幕中间那段心理距离，一格一格走完。"
           ],
-          "replyOptions": []
+          "replyOptions": [],
+          "onExitFlag": "start_finished"
+        }
+      ]
+    },
+    {
+      "storyId": "story_stage_01_prologue_2",
+      "defaultContactName": "心距 1.0",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "您好！很高兴为您服务。检测到新版本测试实例接入。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "好的，我明白了。",
+              "nextNodeId": "start",
+              "emitFlag": "",
+              "enterBattleCaseId": "case_teach",
+              "postReplyReadOnlyHint": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "storyId": "story_s1_chenguang",
+      "defaultContactName": "委托人 · 晨光",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "帮个忙。点开这条，看看底下。",
+            "[[link:post_xiaolin_rain]]",
+            "[[delay:0.3]]别点赞啊。",
+            "我跟他装了一天没看见。",
+            "[[delay:1.8]]那句「早叫你」是我说的。",
+            "以前谁加班，另一个就去接。大学住一个宿舍落下的毛病。毕业这么多年，还住一块儿。",
+            "[[clue:clue_client_regret|之前太急着讲道理，反而把彼此推远了]]。",
+            "吵完第三天了。牙膏都买了两支。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "你那天本来想说什么？",
+              "nextNodeId": "unsent"
+            },
+            {
+              "replyText": "今晚还去接他吗？",
+              "nextNodeId": "umbrella"
+            }
+          ]
+        },
+        {
+          "nodeId": "unsent",
+          "partnerLines": [
+            "今天是不是特别累？",
+            "就这七个字。后来在手机上打了三遍。",
+            "最后发了个附件。",
+            "《修改意见_仅供参考.docx》。",
+            "[[hesitate]]我还给他开了修订模式。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "今晚先别开文档。你在哪儿？",
+              "nextNodeId": "ready"
+            }
+          ]
+        },
+        {
+          "nodeId": "umbrella",
+          "partnerLines": [
+            "我都到地铁口了。",
+            "带了两把。",
+            "[[hesitate]]万一他还在生气，也能自己撑一把走。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "你在哪个口等他？",
+              "nextNodeId": "ready"
+            }
+          ]
+        },
+        {
+          "nodeId": "ready",
+          "partnerLines": [
+            "我在 B 口便利店。他还没出来。店里卖伞那个桶已经改成接水的了。",
+            "我刚才在群里看他问，今天末班车延到几点。",
+            "[[link:news_520_storm_city]]",
+            "[[delay:2]]出来了。",
+            "他看见我了。掏手机了。",
+            "你帮我开个头。最后那句，我想自己说。"
+          ],
+          "replyOptions": [],
+          "onExitFlag": "xiaolin_accepted",
+          "readOnlyHintWhenNoOptions": "已接通小林 · 可回看聊天里的动态和新闻"
+        }
+      ]
+    },
+    {
+      "storyId": "story_s1_xiaolin_intro",
+      "defaultContactName": "小林",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "你怎么在 B 口？",
+            "[[hesitate]]先说好。今天真的改不动了。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "今天是不是特别累？",
+              "nextNodeId": "fine"
+            },
+            {
+              "replyText": "你先骂。我保证不开文档。",
+              "nextNodeId": "bag",
+              "requiresKey": "read_azhe"
+            }
+          ]
+        },
+        {
+          "nodeId": "bag",
+          "partnerLines": [
+            "把你手里的电脑包给我看看。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "没带电脑。包里是伞。",
+              "nextNodeId": "ask"
+            }
+          ]
+        },
+        {
+          "nodeId": "ask",
+          "partnerLines": [
+            "行。问吧。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "今天是不是特别累？",
+              "nextNodeId": "fine"
+            }
+          ]
+        },
+        {
+          "nodeId": "fine",
+          "partnerLines": [
+            "还行。",
+            "[[delay:5]]我说还行你就没下文了？"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "有。我等你把「还行」撤回去。",
+              "nextNodeId": "tired"
+            }
+          ]
+        },
+        {
+          "nodeId": "tired",
+          "partnerLines": [
+            "[[delay:0.9]][[recall:还行。]]",
+            "[[delay:0.6]]累死了。",
+            "他们让我改了七版。最后把第一版投在大屏上，说，还是这个有感觉。"
+          ],
+          "replyOptions": [
+            {
+              "replyText": "……我那天还让你回去再试一版。",
+              "nextNodeId": "",
+              "enterBattleCaseId": "case_xiaolin"
+            }
+          ]
+        }
+      ],
+      "agentName": "晨光"
+    },
+    {
+      "storyId": "story_s1_walk_home",
+      "playInBackground": true,
+      "defaultContactName": "晨光",
+      "entryNodeId": "start",
+      "nodes": [
+        {
+          "nodeId": "start",
+          "partnerLines": [
+            "他说总监那段得站着学。我俩在店门口笑半天了。",
+            "先走了。",
+            "[[delay:1.2]][附件] 修改意见_仅供参考.docx",
+            "[[delay:1.4]]发错窗口了！我想删它。",
+            "[[delay:0.75]][[recall:[附件] 修改意见_仅供参考.docx]]"
+          ],
+          "replyOptions": [],
+          "onExitFlag": "walk_home",
+          "readOnlyHintWhenNoOptions": "委托已结束 · 可回看小林的动态和评论"
         }
       ]
     }

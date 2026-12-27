@@ -125,7 +125,7 @@ public class ExternalLinkPopup : MonoBehaviour
     private static readonly Vector2 MaxWindowSize = new Vector2(1620f, 960f);
 
     private bool isMaximized;
-    private int minimizeHintIndex;
+
     private Vector2 savedNormalSize = DefaultWindowSize;
     private Vector2 savedNormalPos = Vector2.zero;
     private Vector2 windowTargetPos = Vector2.zero;
@@ -138,6 +138,8 @@ public class ExternalLinkPopup : MonoBehaviour
     private const float CloseAnimDuration = 0.15f;
 
     private bool isLoadingPage;
+    private bool trackReading;
+    private readonly Dictionary<RectTransform, string> trackedReplies = new Dictionary<RectTransform, string>();
     private float loadElapsed;
     private float loadDuration = 0.42f;
     private bool isFadingOutLoading;
@@ -155,19 +157,64 @@ public class ExternalLinkPopup : MonoBehaviour
 
     private bool isScrollingToComments;
 
-    private static readonly Color ActionIdleBg = new Color(0.945f, 0.957f, 0.978f, 1f);
-    private static readonly Color ActionIdleFg = new Color(0.369f, 0.412f, 0.486f, 1f);
-    private static readonly Color LikeActiveBg = new Color(0.992f, 0.918f, 0.945f, 1f);
-    private static readonly Color LikeActiveFg = new Color(0.910f, 0.290f, 0.455f, 1f);
-    private static readonly Color DislikeActiveBg = new Color(0.929f, 0.937f, 0.957f, 1f);
-    private static readonly Color DislikeActiveFg = new Color(0.247f, 0.298f, 0.396f, 1f);
-    private static readonly Color BookmarkActiveBg = new Color(0.996f, 0.957f, 0.875f, 1f);
-    private static readonly Color BookmarkActiveFg = new Color(0.847f, 0.576f, 0.086f, 1f);
+    private static readonly Color ActionIdleBg = new Color(0.937f, 0.953f, 0.929f, 1f);
+    private static readonly Color ActionIdleFg = new Color(0.365f, 0.443f, 0.400f, 1f);
+    private static readonly Color LikeActiveBg = new Color(0.965f, 0.902f, 0.850f, 1f);
+    private static readonly Color LikeActiveFg = new Color(0.620f, 0.325f, 0.220f, 1f);
+    private static readonly Color DislikeActiveBg = new Color(0.890f, 0.929f, 0.890f, 1f);
+    private static readonly Color DislikeActiveFg = new Color(0.235f, 0.365f, 0.300f, 1f);
+    private static readonly Color BookmarkActiveBg = new Color(0.965f, 0.929f, 0.820f, 1f);
+    private static readonly Color BookmarkActiveFg = new Color(0.565f, 0.384f, 0.165f, 1f);
 
     public bool IsVisible => popupRoot != null && popupRoot.activeSelf && !isClosingAnim;
 
+    private void InitializeBrowser()
+    {
+        if (windowRect == null) return;
+        // 旧场景中右下角的脚本引用可能失效。仅使用原有热区，不新建遮挡层。
+        Transform grip = windowRect.Find("ResizeHandle");
+        if (grip && !resizeCornerHandle)
+        {
+            resizeCornerHandle = grip.GetComponent<PopupResizeCornerHandle>();
+            if (!resizeCornerHandle) resizeCornerHandle = grip.gameObject.AddComponent<PopupResizeCornerHandle>();
+        }
+        Color paper = new Color32(255, 254, 249, 255);
+        Color ink = new Color32(39, 57, 50, 255);
+        Color muted = new Color32(85, 106, 95, 255);
+        if (backdropButton && backdropButton.image) backdropButton.image.color = new Color32(28, 43, 38, 102);
+        // 只处理固定装饰，页面绑定时保留各平台独立强调色。
+        foreach (var img in windowRect.GetComponentsInChildren<Image>(true))
+        {
+            switch (img.name)
+            {
+                case "WindowCard": case "ActiveTab": case "PostScrollView": case "LoadingOverlay":
+                    img.color = paper; break;
+                case "WindowTabBar": img.color = new Color32(229, 235, 225, 255); break;
+                case "BrowserNavBar": case "StickyActionFooter": img.color = new Color32(248, 249, 243, 255); break;
+                case "StatusBar": case "AddressBar": img.color = new Color32(235, 240, 231, 255); break;
+                case "TopDivider": case "NavDivider": case "DividerBottom":
+                    img.color = new Color32(211, 220, 208, 255); break;
+                case "Dot": case "LockIcon": case "Spinner": img.color = new Color32(73, 112, 90, 255); break;
+                case "ResizeHandle": case "Icon": img.color = muted; break;
+                case "ToastBanner": img.color = new Color32(51, 82, 70, 246); break;
+                case "Btn_Comment": case "Btn_Share": img.color = ActionIdleBg; break;
+            }
+        }
+        foreach (var label in new[] { tabTitleText, authorNameText, postTitleText, postBodyText, commentsHeaderText })
+            if (label) label.color = ink;
+        foreach (var label in new[] { authorMetaText, urlText, loadingStatusText, statusBarLeftText, statusBarRightText })
+            if (label) label.color = muted;
+        if (scrollRect)
+        {
+            scrollRect.vertical = true;
+            scrollRect.horizontal = false;
+            scrollRect.scrollSensitivity = Mathf.Max(48f, scrollRect.scrollSensitivity);
+        }
+    }
+
     private void Awake()
     {
+        InitializeBrowser();
         DisableNav(closeButton);
         DisableNav(minimizeButton);
         DisableNav(maximizeButton);
@@ -209,6 +256,7 @@ public class ExternalLinkPopup : MonoBehaviour
         GameEventBus.Subscribe<ExternalLinkClickedEvent>(HandleExternalLinkClicked);
         GameEventBus.Subscribe<ContextClueCollectedEvent>(HandleClueCollectedEvent);
         GameClockService.ClockChanged += RefreshDynamicTimes;
+        StoryProgress.Changed += RefreshReleasedReplies;
         InitializeLinkViews();
         HideImmediate();
     }
@@ -218,6 +266,7 @@ public class ExternalLinkPopup : MonoBehaviour
         GameEventBus.Unsubscribe<ExternalLinkClickedEvent>(HandleExternalLinkClicked);
         GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleClueCollectedEvent);
         GameClockService.ClockChanged -= RefreshDynamicTimes;
+        StoryProgress.Changed -= RefreshReleasedReplies;
         comments?.Dispose();
         if (dragBarHandle != null)
         {
@@ -317,6 +366,12 @@ public class ExternalLinkPopup : MonoBehaviour
             }
         }
 
+        if (trackReading && !isLoadingPage && !isFadingOutLoading && !isClosingAnim && currentEntry != null)
+        {
+            StoryProgress.Mark(currentEntry.id);
+            TrackVisibleReplies();
+        }
+
         // 3. Elastic pop animations on Like / Dislike / Bookmark icons
         TickPopAnim(ref likePopElapsed, likeIconRect, 0.34f, dt);
         TickPopAnim(ref dislikePopElapsed, dislikeIconRect, 0.28f, dt);
@@ -374,24 +429,66 @@ public class ExternalLinkPopup : MonoBehaviour
 
     #region 窗口自由拖动 / 最大化 / 安全缩放
 
-    private static readonly string[] MinimizeBlockedHints =
-    {
-        "沙箱只读浏览页不支持最小化，看完请直接关闭",
-        "把外链收进任务栏可能会错过对方的新消息哦",
-        "当前专注沟通模式已锁定，暂不支持后台挂起网页"
-    };
+    // 只折叠浏览器，保留弹窗锁与阅读位置。还原时沿用当前页，无需重新绑定。
+    private bool folded;
+    private Vector2 expandedSize, expandedPos;
+    private float readingPosition;
+    private bool gripWasActive;
 
     private void HandleMinimizeClicked()
     {
-        string msg = MinimizeBlockedHints[minimizeHintIndex % MinimizeBlockedHints.Length];
-        minimizeHintIndex++;
-        ShowToast(msg);
+        if (!windowRect || !dragBarHandle || isClosingAnim) return;
+        if (folded) { RestorePage(); return; }
+        FinishOpening();
+        expandedSize = windowRect.sizeDelta;
+        expandedPos = windowRect.anchoredPosition;
+        readingPosition = scrollRect ? scrollRect.verticalNormalizedPosition : 1f;
+        isScrollingToComments = false;
+        folded = true;
+        if (scrollRect) { scrollRect.StopMovement(); scrollRect.gameObject.SetActive(false); }
+        if (statusBarLeftText) statusBarLeftText.transform.parent.gameObject.SetActive(false);
+        if (loadingOverlayRoot) loadingOverlayRoot.SetActive(false);
+        if (resizeCornerHandle)
+        {
+            gripWasActive = resizeCornerHandle.gameObject.activeSelf;
+            resizeCornerHandle.gameObject.SetActive(false);
+        }
+        // 内框带 RectMask2D，裁到只露出标签行。
+        windowRect.sizeDelta = new Vector2(560f, ((RectTransform)dragBarHandle.transform).rect.height + 24f);
+        windowTargetPos = new Vector2(0f, -Mathf.Max(0f, ((RectTransform)windowRect.parent).rect.height * .5f - 80f));
+        windowRect.anchoredPosition = windowTargetPos;
+        if (maximizeIconImage && restoreSprite) maximizeIconImage.sprite = restoreSprite;
+    }
+
+    private void RestorePage()
+    {
+        if (!folded) return;
+        folded = false;
+        windowRect.sizeDelta = expandedSize;
+        windowRect.anchoredPosition = windowTargetPos = expandedPos;
+        if (scrollRect) scrollRect.gameObject.SetActive(true);
+        if (statusBarLeftText) statusBarLeftText.transform.parent.gameObject.SetActive(true);
+        if (loadingOverlayRoot) loadingOverlayRoot.SetActive(isLoadingPage || isFadingOutLoading);
+        if (resizeCornerHandle) resizeCornerHandle.gameObject.SetActive(gripWasActive);
+        RefreshMaximizeIcon();
+        Canvas.ForceUpdateCanvases();
+        if (scrollRect) scrollRect.verticalNormalizedPosition = readingPosition;
+    }
+
+    private void FinishOpening()
+    {
+        if (!isOpeningAnim) return;
+        isOpeningAnim = false;
+        windowRect.anchoredPosition = windowTargetPos;
+        if (windowCanvasGroup) windowCanvasGroup.alpha = 1f;
+        if (backdropCanvasGroup) backdropCanvasGroup.alpha = 1f;
     }
 
     private void ToggleMaximize()
     {
         if (windowRect == null || isClosingAnim) return;
-        isOpeningAnim = false;
+        FinishOpening();
+        if (folded) { RestorePage(); return; }
         windowRect.localScale = Vector3.one;
 
         if (!isMaximized)
@@ -418,7 +515,12 @@ public class ExternalLinkPopup : MonoBehaviour
     private void HandleWindowDragged(Vector2 delta)
     {
         if (windowRect == null || isClosingAnim) return;
-        isOpeningAnim = false;
+        FinishOpening();
+        if (folded)
+        {
+            windowRect.anchoredPosition = windowTargetPos = SnapPos(ClampWindowPosition(windowTargetPos + delta, windowRect.sizeDelta));
+            return;
+        }
         windowRect.localScale = Vector3.one;
 
         if (isMaximized)
@@ -437,7 +539,8 @@ public class ExternalLinkPopup : MonoBehaviour
     private void HandleWindowResized(Vector2 delta)
     {
         if (windowRect == null || isClosingAnim) return;
-        isOpeningAnim = false;
+        FinishOpening();
+        if (folded) return;
         windowRect.localScale = Vector3.one;
 
         if (isMaximized)
@@ -479,9 +582,9 @@ public class ExternalLinkPopup : MonoBehaviour
         float canvasW = parentRect != null && parentRect.rect.width > 100f ? parentRect.rect.width : 1920f;
         float canvasH = parentRect != null && parentRect.rect.height > 100f ? parentRect.rect.height : 1080f;
 
-        float maxX = Mathf.Max(60f, (canvasW - winSize.x) * 0.5f + 160f);
-        float maxY = Mathf.Max(30f, (canvasH - winSize.y) * 0.5f);
-        float minY = -Mathf.Max(60f, (canvasH - winSize.y) * 0.5f + 140f);
+        float maxX = Mathf.Max(0f, (canvasW - winSize.x) * .5f);
+        float maxY = Mathf.Max(0f, (canvasH - winSize.y) * .5f);
+        float minY = -Mathf.Max(0f, maxY - 36f);
 
         return new Vector2(
             Mathf.Clamp(pos.x, -maxX, maxX),
@@ -507,9 +610,11 @@ public class ExternalLinkPopup : MonoBehaviour
     public void Show(ExternalLinkEntry entry)
     {
         if (popupRoot == null || entry == null) return;
+        RestorePage();
         currentEntry = entry;
         BindContent(entry);
 
+        trackReading = true;
         bool firstVisit = visitedIds.Add(entry.id);
         popupRoot.SetActive(true);
         isClosingAnim = false;
@@ -530,14 +635,16 @@ public class ExternalLinkPopup : MonoBehaviour
         if (backdropCanvasGroup != null) backdropCanvasGroup.alpha = 0f;
         if (windowCanvasGroup != null) windowCanvasGroup.alpha = 0f;
 
-        BeginPageLoading(firstVisit ? 0.42f : 0.18f);
+        BeginPageLoading(firstVisit ? 0.52f : 0.24f);
     }
 
     /// <summary>供编辑器预览截图使用：直接跳过淡入与加载动画展示完整态</summary>
     public void ShowInstantForPreview(ExternalLinkEntry entry, bool showLoadingState = false, bool previewLiked = false)
     {
         if (popupRoot == null || entry == null) return;
+        RestorePage();
         currentEntry = entry;
+        trackReading = false;
         if (previewLiked) likedIds.Add(entry.id);
         BindContent(entry);
 
@@ -598,7 +705,8 @@ public class ExternalLinkPopup : MonoBehaviour
         if (loadingStatusText != null)
         {
             loadingStatusText.font = UIFontHelper.ResolveDefaultFont();
-            loadingStatusText.text = "正在加载页面内容…";
+            loadingStatusText.text = string.IsNullOrEmpty(currentEntry?.platformName)
+                ? "正在加载页面内容…" : $"正在连接{currentEntry.platformName}…";
         }
         SetProgressBar(0.08f, 1f);
         UpdateStatusBar(loading: true);
@@ -645,6 +753,8 @@ public class ExternalLinkPopup : MonoBehaviour
 
         if (topProgressBarImage != null)
             topProgressBarImage.color = currentTheme.AccentColor;
+        if (spinnerRect && spinnerRect.TryGetComponent<Image>(out var spinner))
+            spinner.color = currentTheme.AccentColor;
 
         if (urlText != null)
         {
@@ -700,7 +810,7 @@ public class ExternalLinkPopup : MonoBehaviour
             postTitleText.gameObject.SetActive(hasTitle);
             if (hasTitle)
             {
-                postTitleText.font = uiFont;
+                postTitleText.font = currentTheme.Category == ExternalLinkCategory.Social ? narrativeFont : uiFont;
                 postTitleText.fontSize = currentTheme.TitleFontSize;
                 postTitleText.lineSpacing = 1.28f;
                 postTitleText.text = entry.postTitle;
@@ -746,7 +856,17 @@ public class ExternalLinkPopup : MonoBehaviour
                 : null;
             imageContainerRoot.SetActive(img != null);
             if (img != null && postImage != null)
+            {
                 postImage.sprite = img;
+                postImage.preserveAspect = true;
+                if (postBodyText && imageContainerRoot.transform.parent == postBodyText.transform.parent)
+                {
+                    Transform photo = imageContainerRoot.transform;
+                    int body = postBodyText.transform.GetSiblingIndex();
+                    bool before = currentTheme.Category == ExternalLinkCategory.Social;
+                    if (before != (photo.GetSiblingIndex() < body)) photo.SetSiblingIndex(body);
+                }
+            }
         }
 
         hoverClueStatusHint = null;
@@ -1004,14 +1124,14 @@ public class ExternalLinkPopup : MonoBehaviour
         if (pageCluesBg != null)
         {
             pageCluesBg.color = allDone
-                ? new Color(0.863f, 0.988f, 0.906f, 1f)
-                : new Color(0.996f, 0.953f, 0.780f, 1f);
+                ? new Color32(219, 235, 221, 255)
+                : new Color32(246, 232, 199, 255);
         }
         if (pageCluesLabel != null)
         {
             pageCluesLabel.color = allDone
-                ? new Color(0.016f, 0.471f, 0.341f, 1f)
-                : new Color(0.706f, 0.325f, 0.035f, 1f);
+                ? new Color32(46, 94, 69, 255)
+                : new Color32(121, 77, 26, 255);
             pageCluesLabel.text = allDone
                 ? $"✓ 本页上下文 {collected}/{total}"
                 : $"✦ 本页可提取上下文 {collected}/{total}";
@@ -1103,8 +1223,40 @@ public class ExternalLinkPopup : MonoBehaviour
             comments.Items[i].RefreshTime();
     }
 
+    // 只有真正滚进视口的楼中楼才会解锁对应对白。
+    private void TrackVisibleReplies()
+    {
+        if (scrollRect == null || trackedReplies.Count == 0) return;
+        var viewport = scrollRect.viewport != null ? scrollRect.viewport : scrollRect.transform as RectTransform;
+        if (viewport == null) return;
+        string seen = null;
+        foreach (var pair in trackedReplies)
+        {
+            var row = pair.Key;
+            if (StoryProgress.Allows(pair.Value) || !row.gameObject.activeInHierarchy || row.rect.height < 1f) continue;
+            if (!viewport.rect.Contains(viewport.InverseTransformPoint(row.TransformPoint(row.rect.center)))) continue;
+            seen = pair.Value;
+            break;
+        }
+        if (seen != null) StoryProgress.Mark(seen);
+    }
+
+    private void RefreshReleasedReplies(string key)
+    {
+        if (!IsVisible || currentEntry?.comments == null) return;
+        foreach (var parent in currentEntry.comments)
+        {
+            if (parent?.replies == null || !System.Array.Exists(parent.replies, r => r?.requiresKey == key)) continue;
+            RebuildComments(currentEntry, UIFontHelper.ResolveDefaultFont());
+            RefreshInteractionButtons();
+            RefreshPageCluesChip();
+            break;
+        }
+    }
+
     private void RebuildComments(ExternalLinkEntry entry, Font uiFont)
     {
+        trackedReplies.Clear();
         int used = 0;
         if (comments != null && entry.comments != null)
         {
@@ -1116,8 +1268,12 @@ public class ExternalLinkPopup : MonoBehaviour
                 if (parent.replies == null) continue;
                 for (int r = 0; r < parent.replies.Length; r++)
                 {
-                    if (parent.replies[r] != null)
-                        comments.Acquire(used++).BindReply(entry, i, r, parent, currentTheme);
+                    var reply = parent.replies[r];
+                    if (reply == null || !reply.Visible) continue;
+                    var row = comments.Acquire(used++);
+                    row.BindReply(entry, i, r, parent, currentTheme);
+                    if (!string.IsNullOrWhiteSpace(reply.readKey))
+                        trackedReplies[(RectTransform)row.transform] = reply.readKey;
                 }
             }
         }

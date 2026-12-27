@@ -22,6 +22,51 @@ public class DraftQueueBarView : MonoBehaviour
     private UIPool<RectTransform> separators;
     private UIPool<DraftPreviewTagView> tags;
     private int tagCount;
+    internal DraftQueuePreview Current { get; private set; }
+
+    internal CanvasGroup SlotGroup(int index)
+    {
+        if (index < 0 || index >= slots.ActiveCount) return null;
+        return Group(slots.Items[index]);
+    }
+
+    private static CanvasGroup Group(Component view)
+    {
+        if (!view.TryGetComponent<CanvasGroup>(out var group))
+            group = view.gameObject.AddComponent<CanvasGroup>();
+        return group;
+    }
+
+    private const string EmptyHint = "点牌排入草稿，再点撤回 · 左右箭头调序 · ★ 最佳契合";
+    private Color hintColor;
+
+    internal void ShowTruth(string line)
+    {
+        emptyHintText.gameObject.SetActive(true);
+        emptyHintText.text = line;
+        emptyHintText.color = new Color32(141, 55, 76, 255);
+        emptyHintText.resizeTextForBestFit = true;
+        emptyHintText.resizeTextMinSize = 13;
+        emptyHintText.resizeTextMaxSize = 18;
+    }
+
+    internal void BeginSending()
+    {
+        // 此时只保留逐句淡出的视图。洗回后即刻重抽的同一张牌不能再触发撤回。
+        Current = null;
+        emptyHintText.gameObject.SetActive(false);
+        clearButton.gameObject.SetActive(false);
+        for (int i = 0; i < separators.ActiveCount; ++i)
+            Group(separators.Items[i]).alpha = 0;
+        previewSummaryText.text = string.Empty;
+        tags.ReleaseRest(0);
+        for (int i = 0; i < slots.ActiveCount; ++i)
+        {
+            var group = SlotGroup(i);
+            group.blocksRaycasts = false;
+            group.alpha = .55f;
+        }
+    }
 
     public event Action<int> SlotRemoveRequested;
     public event Action<int, int> SlotMoveRequested;
@@ -39,7 +84,8 @@ public class DraftQueueBarView : MonoBehaviour
     public void Initialize(BattleUISkinSetSO skinSet)
     {
         skin = skinSet;
-        emptyHintText.text = "点牌排入草稿，再点撤回 · 左右箭头调序 · ★ 最佳契合";
+        hintColor = emptyHintText.color;
+        emptyHintText.text = EmptyHint;
         slots = new UIPool<DraftSlotView>(slotPrefab, chipsContainer,
             onCreated: slot => slot.Initialize(HandleSlotAction), preserveChildren: true);
         groups = new UIPool<DraftMergeGroupView>(groupPrefab, chipsContainer, preserveChildren: true);
@@ -67,6 +113,10 @@ public class DraftQueueBarView : MonoBehaviour
 
     public void Refresh(DraftQueuePreview preview, bool isInteractable)
     {
+        Current = preview;
+        emptyHintText.color = hintColor;
+        emptyHintText.text = EmptyHint;
+        emptyHintText.resizeTextForBestFit = false;
         int count = preview?.Slots.Count ?? 0;
         bool hasItems = count > 0;
         bool hasError = hasItems && (preview.HasTokenDeficit || preview.HasLockedCard);
@@ -75,6 +125,14 @@ public class DraftQueueBarView : MonoBehaviour
         clearButton.gameObject.SetActive(hasItems);
         clearButton.interactable = hasItems && isInteractable;
         BindPackets(hasItems ? preview : null, count, isInteractable);
+        for (int i = 0; i < separators.ActiveCount; ++i)
+            Group(separators.Items[i]).alpha = 1;
+        for (int i = 0; i < slots.ActiveCount; ++i)
+        {
+            var group = SlotGroup(i);
+            group.alpha = 1;
+            group.blocksRaycasts = true;
+        }
         tagCount = 0;
         if (hasItems) BindPreview(preview, hasError);
         else previewSummaryText.text = string.Empty;

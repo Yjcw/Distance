@@ -2,11 +2,11 @@
   "cases": [
     {
       "caseId": "case_xiaolin",
-      "caseTitle": "序章 · 解开友谊心结",
-      "contactName": "测试联系人 · 小林",
-      "isTrainingStage": true,
-      "briefingText": "10 轮内让心防和距离都归零，再发送真心。每轮 3 费，点牌排队，免费融合，弃 1 张花 1 费，下轮补至 5 张。",
-      "openingPartnerMessage": "",
+      "caseTitle": "雨夜 · 一把伞就够了",
+      "contactName": "小林",
+      "isTrainingStage": false,
+      "briefingText": "用晨光的口吻听小林说完。10 轮内让心防和距离归零，再发送真心。",
+      "openingPartnerMessage": "对。你是一进家门就坐在那儿的第八个甲方。",
       "maxDistance": 5,
       "minLockedDistance": 1,
       "initialDistance": 4,
@@ -29,19 +29,136 @@
         "s1_confide",
         "s1_listen",
         "s1_empathy",
-        "s1_core_draft"
+        "s1_core_draft",
+        "s1_light"
       ],
       "intentLoopIds": [],
-      "battleTraits": []
+      "battleTraits": [],
+      "cardDialogueOverrides": [
+        {
+          "messageId": "s1_express",
+          "agentLines": [
+            "我也有话想跟你说。",
+            "我那天说得太轻巧了。",
+            "我一直惦记着这事。",
+            "我在便利店门口。",
+            "我没打算催你。",
+            "我想跟你道个歉。",
+            "我还在这儿。"
+          ],
+          "partnerNormalReply": "",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s1_space",
+          "agentLines": [
+            "嗯，你说。",
+            "不急。",
+            "我听着呢。",
+            "还有呢？",
+            "慢慢来。",
+            "嗯。"
+          ],
+          "partnerNormalReply": "",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s1_confide",
+          "agentLines": [
+            "那天你一进门，我就该先把电脑合上。",
+            "这几天回家没听见你喊我吃饭，挺不习惯的。",
+            "我怕你以后遇上事，都不想跟我说了。"
+          ],
+          "partnerNormalReply": "",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s1_listen",
+          "agentLines": [
+            "我听着。你接着说。",
+            "我想听你说完。"
+          ],
+          "partnerNormalReply": "",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s1_empathy",
+          "agentLines": [
+            "换我熬了那么多晚，听见那句话也会难受。",
+            "忙了一天，回家还要听我挑错。搁我也烦。"
+          ],
+          "partnerNormalReply": "",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s1_core_draft",
+          "agentLines": [
+            "小林，以后你回家，先让我听你把话说完。今天还一起走吗？"
+          ],
+          "partnerNormalReply": "你往左看。我就在你旁边。",
+          "partnerSweetReply": "[[hesitate]]你往左看。我就在你旁边。"
+        }
+      ],
+      "battleScripts": [
+        {
+          "scriptName": "倾听 · 一分钟语音",
+          "trigger": "OnTurnCommitted",
+          "turnNumber": 0,
+          "cardId": "s1_listen",
+          "onceGroup": "voice",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[agent]]那天你进门，手举到一半。我一直想问你要干吗。",
+            "给你听录音啊。",
+            "我在地铁上录了一分钟语音骂他们。里头有一段学我们总监讲话，我自己听了都笑。",
+            "[[hesitate]]到楼下又删了。想着反正一开门就能当面学给你听。",
+            "[[delay:0.8]][[agent]]对不起。",
+            "[[delay:1.2]][[agent]]我这几天听见楼道灯亮，就想给你开门。走到门边又觉得，万一是楼上的呢。"
+          ]
+        },
+        {
+          "scriptName": "第四轮 · 没发出去的录音",
+          "trigger": "OnTurnStart",
+          "turnNumber": 4,
+          "cardId": "",
+          "onceGroup": "voice",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[agent]]那天你进门，手举到一半。我一直想问你要干吗。",
+            "给你听录音啊。",
+            "我在地铁上录了一分钟语音骂他们。里头有一段学我们总监讲话，我自己听了都笑。",
+            "[[hesitate]]到楼下又删了。想着反正一开门就能当面学给你听。",
+            "[[delay:0.8]][[agent]]对不起。",
+            "[[delay:1.2]][[agent]]我这几天听见楼道灯亮，就想给你开门。走到门边又觉得，万一是楼上的呢。"
+          ]
+        },
+        {
+          "scriptName": "老地方",
+          "trigger": "OnBarrierZero",
+          "turnNumber": 0,
+          "cardId": "",
+          "onceGroup": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "你伞歪了。右边肩膀全湿了。"
+          ]
+        }
+      ],
+      "discoveryTurn": 5,
+      "discoveryKey": "post_xiaolin_rain",
+      "discoveryMessageId": "s1_light"
     },
     {
       "caseId": "case_teach",
-      "caseTitle": "教学",
-      "contactName": "基础训练",
-      "maxDistance": 5,
+      "caseTitle": "教学 · 安全距离测试",
+      "contactName": "心距 1.0",
+      "maxDistance": 4,
       "minLockedDistance": 1,
-      "initialDistance": 4,
-      "maxBarrier": 64,
+      "initialDistance": 3,
+      "maxBarrier": 10,
       "maxStability": 15,
       "tokensPerTurn": 3,
       "handDrawCount": 5,
@@ -49,11 +166,7 @@
       "starterMessages": [
         {
           "messageId": "s1_express",
-          "count": 7
-        },
-        {
-          "messageId": "s1_space",
-          "count": 6
+          "count": 2
         }
       ],
       "extraMessageIds": [
@@ -64,9 +177,151 @@
       ],
       "intentLoopIds": [],
       "isTrainingStage": true,
-      "openingPartnerMessage": "准备好以后，就从一句表达开始吧。",
+      "openingPartnerMessage": "[[delay:1]]在开始模拟演练前，请允许我向您同步核心准则：只要将人际关系稳定控制在 3 格以上的安全距离内，对话冲突率即可维持在 0.00%。综合评级：优秀。",
       "briefingText": "10 轮内让心防和距离都归零，再发送真心。每轮 3 费，点牌排队，免费融合，弃 1 张花 1 费，下轮补至 5 张。",
-      "battleTraits": []
+      "battleTraits": [],
+      "maxDiscardPerTurn": 0,
+      "starterHand": [
+        {
+          "messageId": "s1_express",
+          "count": 3
+        },
+        {
+          "messageId": "s1_space",
+          "count": 2
+        }
+      ],
+      "cardDialogueOverrides": [
+        {
+          "messageId": "s1_express",
+          "agentLines": [
+            "你好。",
+            "我想再靠近一点。",
+            "我能问你一件事吗？"
+          ],
+          "partnerNormalReply": "收到。正在重新计算安全距离。",
+          "partnerSweetReply": "问候已送达。"
+        },
+        {
+          "messageId": "s1_space",
+          "agentLines": [
+            "我等你。",
+            "慢慢说。"
+          ],
+          "partnerNormalReply": "感谢您的耐心。",
+          "partnerSweetReply": "已预留响应时间。"
+        },
+        {
+          "messageId": "s1_confide",
+          "agentLines": [
+            "我怕说错话。可是什么都不说，也会把人推远。"
+          ],
+          "partnerNormalReply": "未找到对应的标准回复。",
+          "partnerSweetReply": "检测到相似语料。来源……未发送的草稿。"
+        },
+        {
+          "messageId": "s1_listen",
+          "agentLines": [
+            "那些被你拦下的话，我想听听。"
+          ],
+          "partnerNormalReply": "正在读取隔离区记录……",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "s1_empathy",
+          "agentLines": [
+            "你也怕他们会受伤，对吗？"
+          ],
+          "partnerNormalReply": "本服务没有配置「害怕」这一选项。",
+          "partnerSweetReply": ""
+        },
+        {
+          "messageId": "training_truth",
+          "agentLines": [
+            "外面雨很大。我只是有点想你。"
+          ],
+          "partnerNormalReply": "收到。已保留原文。",
+          "partnerSweetReply": "[[hesitate]]收到。已保留原文。"
+        }
+      ],
+      "openingPartnerMessages": [
+        "[[delay:1]]在开始模拟演练前，请允许我向您同步核心准则：只要将人际关系稳定控制在 3 格以上的安全距离内，对话冲突率即可维持在 0.00%。综合评级：优秀。",
+        "[[focus:DistanceTrack|当前距离 3 格]]本次演练有一项特殊要求。请将心理距离从 3 格缩短到 0 格。",
+        "[[focus:BarrierBar|心防归零，才能走到 0 格]]只要心防还在，您最多只能走到 1 格。发送消息可以削减心防。",
+        "[[focus:Hand|橙色靠近，青绿色退远]]橙色的「表达」会靠近 1 格，青绿色的「留白」会退远 1 格。两种消息都能削减心防。",
+        "[[focus:PlanBar|每轮 3 费，发送前可以调整草稿]]每轮可用 3 费。草稿会从左到右依次发送，您可以先看看距离会怎么变。",
+        "[[focus:Hand:0|点这张「表达」加入草稿]]先试一句简单的问候吧。"
+      ],
+      "battleScripts": [
+        {
+          "scriptName": "首次入队后再教发送",
+          "trigger": "OnCardQueued",
+          "turnNumber": 1,
+          "cardId": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[focus:SendButton|点击发送，结算本轮]]消息已放入草稿。再次点选可以撤回。准备好后，请点击「发送」。"
+          ]
+        },
+        {
+          "scriptName": "第二轮 · 留牌、整理和融合",
+          "trigger": "OnTurnStart",
+          "turnNumber": 2,
+          "cardId": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[focus:ContextTurn|本次演练限 10 轮]]每次发送整份草稿或仅整理手牌，都会用掉一轮。请在 10 轮内让心防和距离都归零。",
+            "[[focus:PlanDrop|发送前选好要弃置的牌，每张 1 费]]没用的手牌会保留，下轮补到 5 张。想换牌，可以在发送前用余费弃置。",
+            "[[focus:PlanFuse|点「融合」，选两张基础牌，再点「确认融合」]]融合不收取费用。两张「表达」可以合成「倾诉」，在距离 3 格时效果最好。",
+            "如果刚才只发了一张「表达」，这轮可以先把「留白」放进草稿，再融合两张「表达」，把「倾诉」排在后面。"
+          ]
+        },
+        {
+          "scriptName": "首次融合后说明去向",
+          "trigger": "OnFused",
+          "turnNumber": 0,
+          "cardId": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[focus:Hand|融合出的消息还在手牌里]]融合已完成。新消息需要点选后才会加入草稿，发送时才扣费。"
+          ]
+        },
+        {
+          "scriptName": "心防解除",
+          "trigger": "OnBarrierZero",
+          "turnNumber": 0,
+          "cardId": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[focus:DistanceTrack|心防已解除，请检查剩余距离]]安全限制已解除。如果还有距离，可以继续用「表达」靠近。"
+          ]
+        },
+        {
+          "scriptName": "双零后发送真心",
+          "trigger": "OnReadyForTruth",
+          "turnNumber": 0,
+          "cardId": "",
+          "triggerOnce": true,
+          "lockDuringLines": true,
+          "lines": [
+            "[[hesitate]]距离 0 格，冲突率……仍为 0.00%。",
+            "[[focus:SendButton|点击「发送真心」，不耗费也不占轮次]]检测到一条没有经过润色的草稿。您确定要原样发送吗？"
+          ]
+        }
+      ],
+      "starterDiscard": [
+        {
+          "messageId": "s1_space",
+          "count": 3
+        }
+      ],
+      "handLimit": 5,
+      "handDrawMode": "RefillToLimit",
+      "discardTokenCost": 1
     }
   ]
 }

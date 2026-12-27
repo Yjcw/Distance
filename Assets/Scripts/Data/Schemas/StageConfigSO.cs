@@ -65,6 +65,8 @@ public class StageEventRule
     public string triggerConversationId;
     [Tooltip("当 triggerType 为 OnStoryFlag 时匹配的标记名")]
     public string triggerFlag;
+    public string storyTime;
+    public string unlockKey;
     public bool triggerOnce = true;
     [Min(0f)] public float delaySeconds = 0.8f;
     public List<StageRuleAction> actions = new List<StageRuleAction>();

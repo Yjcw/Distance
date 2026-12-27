@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 /// <summary>Agent 操作轮状态：处理上下文计数、刷新 Token、抽牌、发消息与结束本轮</summary>
@@ -18,15 +19,22 @@ public sealed class AgentTurnState : ISessionState
 
         ctx.IncrementContextTurn();
         ctx.RefreshTokens();
-        if (ctx.UsesFusion)
-        {
-            ctx.EmpathyStep = 0;
-            ctx.DrawMessages(SessionContext.HandLimit - ctx.Hand.Count);
-            return;
-        }
         int bonusDraw = ctx.ConsumePendingNextTurnBonusDraw();
-        ctx.DrawMessages(ctx.CaseConfig.handDrawCount + bonusDraw);
-        ctx.TryRetrieveReadyCoreDrafts();
+        if (ctx.UsesFusion)
+            ctx.EmpathyStep = 0;
+
+        if (ctx.RefillHandToLimit)
+        {
+            int targetHand = ctx.EffectiveHandLimit > 0 ? ctx.EffectiveHandLimit : ctx.HandDrawCount;
+            ctx.DrawMessages(Math.Max(0, targetHand - ctx.Hand.Count) + bonusDraw);
+        }
+        else
+        {
+            ctx.DrawMessages(ctx.HandDrawCount + bonusDraw);
+        }
+
+        if (!ctx.UsesFusion)
+            ctx.TryRetrieveReadyCoreDrafts();
     }
 
     public void Exit(SessionStateMachine machine)
@@ -77,7 +85,7 @@ public sealed class AgentTurnState : ISessionState
         List<SessionEffect> effects = data.GetEffectsFor(fit);
         SessionContext.EffectBatchDelta delta = ctx.ExecuteEffects(effects);
 
-        if (data.exhaustOnSend)
+        if (data.exhaustOnSend || ctx.ExhaustSentCards)
             ctx.MoveToExhaust(target);
         else
             ctx.MoveToDiscard(target);
@@ -136,7 +144,7 @@ public sealed class AgentTurnState : ISessionState
         // 新战斗循环核心规则：单回合仅发送一次，结算完草稿队列后自动进入对方回应轮
         if (autoEndTurn)
         {
-            ctx.DiscardAllHand();
+            if (ctx.DiscardHandOnEndTurn) ctx.DiscardAllHand();
             ctx.LastPartnerTurnResult = null;
             machine.TransitionTo(new PartnerTurnState());
             res.PartnerTurnResult = ctx.LastPartnerTurnResult;
@@ -149,7 +157,7 @@ public sealed class AgentTurnState : ISessionState
     {
         SessionContext ctx = machine.Context;
         if (ctx.ReadyForTruth) return null;
-        if (!ctx.UsesFusion) ctx.DiscardAllHand();
+        if (ctx.DiscardHandOnEndTurn) ctx.DiscardAllHand();
         ctx.LastPartnerTurnResult = null;
 
         machine.TransitionTo(new PartnerTurnState());

@@ -32,14 +32,14 @@ public class SessionListItemView : MonoBehaviour
     private float popInTimer = -1f;
     private const float PopInDuration = 0.32f;
 
-    private static readonly Color NameNormalColor = new Color(0.137f, 0.169f, 0.227f, 1f);
-    private static readonly Color NameSelectedColor = new Color(0.118f, 0.278f, 0.659f, 1f);
-    private static readonly Color PreviewNormalColor = new Color(0.412f, 0.455f, 0.525f, 1f);
-    private static readonly Color PreviewUnreadColor = new Color(0.180f, 0.227f, 0.310f, 1f);
-    private static readonly Color StatusOngoingColor = new Color(0.494f, 0.541f, 0.612f, 1f);
-    private static readonly Color StatusUnreadColor = new Color(0.231f, 0.510f, 0.965f, 1f);
-    private static readonly Color StatusCompletedColor = new Color(0.141f, 0.643f, 0.451f, 1f);
-    private static readonly Color StatusFailedColor = new Color(0.863f, 0.294f, 0.310f, 1f);
+    private static readonly Color NameNormalColor = new Color32(40, 55, 51, 255);
+    private static readonly Color NameSelectedColor = new Color32(35, 64, 51, 255);
+    private static readonly Color PreviewNormalColor = new Color32(89, 101, 94, 255);
+    private static readonly Color PreviewUnreadColor = new Color32(55, 73, 64, 255);
+    private static readonly Color StatusOngoingColor = new Color32(84, 99, 89, 255);
+    private static readonly Color StatusUnreadColor = new Color32(51, 86, 67, 255);
+    private static readonly Color StatusCompletedColor = new Color32(56, 101, 76, 255);
+    private static readonly Color StatusFailedColor = new Color32(164, 66, 48, 255);
 
     public event Action<string> Clicked;
 

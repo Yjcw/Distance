@@ -79,9 +79,10 @@ public sealed class SessionStateMachine
         if (CurrentPhase != SessionPhase.AgentTurn || !Context.ReadyForTruth) return result;
         var truth = Context.CaseConfig.FusionCard(FusionRole.Truth);
         if (truth == null) return result;
-        var instance = new MessageInstance(0, truth);
+        var instance = Context.CreateMessageInstance(truth, 0);
         var packet = new DraftPacketExecutionResult { PrimaryColor = CardColor.Rose,
-            CombinedAgentLine = instance.GetAgentLine(), PartnerReplyLine = truth.partnerSweetReply,
+            CombinedAgentLine = instance.GetAgentLine(),
+            PartnerReplyLine = Context.ResolvePartnerReply(truth, DistanceFitState.SweetSpot),
             HighlightFitState = DistanceFitState.SweetSpot, TriggeredComplete = true, Summary = "真心已送达" };
         packet.SentMessages.Add(instance);
         result.PacketResults.Add(packet);

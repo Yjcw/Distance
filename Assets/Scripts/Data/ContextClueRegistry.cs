@@ -369,7 +369,7 @@ public static class ContextClueRegistry
                 {
                     for (int j = 0; j < c.replies.Length; j++)
                     {
-                        if (c.replies[j] != null)
+                        if (c.replies[j] != null && c.replies[j].Visible)
                             CollectClueIds(c.replies[j].content, ids);
                     }
                 }

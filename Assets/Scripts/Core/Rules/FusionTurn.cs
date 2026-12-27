@@ -64,11 +64,14 @@ public static class FusionTurn
         if (drops != null)
             foreach (int i in drops)
                 if (!Take(i)) { p.PlanError = "同一张牌只能用于一项操作"; return p; }
-        p.TotalTokenSpent += p.DropCount;
-        p.RemainingTokens -= p.DropCount;
+        int dropCost = p.DropCount * ctx.DiscardTokenCost;
+        p.TotalTokenSpent += dropCost;
+        p.RemainingTokens -= dropCost;
         p.HasTokenDeficit = p.RemainingTokens < 0;
         p.NeedsConsumption = listen && used.Count < ctx.Hand.Count;
-        if (consume.HasValue && (!p.NeedsConsumption || !Take(consume.Value)))
+        if (ctx.MaxDiscardPerTurn > 0 && p.DropCount > ctx.MaxDiscardPerTurn)
+            p.PlanError = $"本轮最多弃置 {ctx.MaxDiscardPerTurn} 张手牌";
+        else if (consume.HasValue && (!p.NeedsConsumption || !Take(consume.Value)))
             p.PlanError = "消耗目标必须是剩余手牌";
         else if (p.NeedsConsumption && !consume.HasValue)
             p.PlanError = "倾听需要选择一张剩余手牌移出本场";
@@ -90,18 +93,24 @@ public static class FusionTurn
             var slot = packet.Slots[0];
             var card = slot.Message;
             ctx.RemoveInstanceFromHand(card);
-            ctx.MoveToDiscard(card);
+            if (card.Data.exhaustOnSend || ctx.ExhaustSentCards)
+                ctx.MoveToExhaust(card);
+            else
+                ctx.MoveToDiscard(card);
             ctx.AdjustBarrierRaw(packet.BarrierDelta);
             ctx.SetDistanceClamped(packet.DistanceAfter);
             var sent = new DraftPacketExecutionResult {
                 PacketIndex = packet.PacketIndex, PrimaryColor = packet.PrimaryColor,
-                CombinedAgentLine = card.GetAgentLine(), HighlightFitState = slot.FitState,
+                CombinedAgentLine = card.GetAgentLine(),
+                PartnerReplyLine = ctx.ResolvePartnerReply(card.Data, slot.FitState),
+                HighlightFitState = slot.FitState,
                 DistanceBefore = slot.From, DistanceAfter = slot.To, BarrierDelta = packet.BarrierDelta,
                 Summary = $"【{card.DisplayName}】心防 {packet.BarrierDelta} · 距离 {slot.From}→{slot.To}"
             };
             sent.SentMessages.Add(card);
             result.PacketResults.Add(sent);
         }
+        ctx.RecordDropCost(p.DropCount * ctx.DiscardTokenCost);
         ctx.SpendTokens(p.TotalTokenSpent);
         if (drops != null)
             foreach (int i in drops)

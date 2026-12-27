@@ -20,7 +20,7 @@ public readonly struct HandCardPreview
         bool split = ctx.HasClueRule(ClueBattleRuleType.DisableAutoMergeForPacketBonus);
         bool absorb = ctx.HasClueRule(ClueBattleRuleType.AbsorbGrayNoise);
         bool canAppend = queue != null && queue.Slots.Count < DraftQueueResolver.MaxDraftSlots;
-        bool joinsTail = slot == null && canAppend && tail != null &&
+        bool joinsTail = !ctx.UsesFusion && slot == null && canAppend && tail != null &&
             DraftQueueResolver.ShouldMergeAdjacent(tail.Slots[tail.Slots.Count - 1].Message.Data, card, split, absorb);
         DraftPacketPreview packet = slot != null ? queue.Packets[slot.PacketIndex] : joinsTail ? tail : null;
 

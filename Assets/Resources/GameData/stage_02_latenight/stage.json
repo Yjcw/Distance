@@ -7,16 +7,16 @@
   "initialConversations": [],
   "eventRules": [
     {
-      "ruleName": "阶段2开场：委托人发来感谢与提醒",
+      "ruleName": "阶段2开场",
       "triggerType": "OnStageStart",
       "triggerOnce": true,
-      "delaySeconds": 0.4,
+      "delaySeconds": 1,
       "actions": [
         {
           "actionType": "PushMessage",
           "targetConversationId": "client_chenguang",
           "senderName": "委托人 · 晨光",
-          "messageText": "太好了！小林那边终于解开心结了。对了，刚才又收到一条妈妈的深夜来信，辛苦你再帮我看看。"
+          "messageText": "还在吗？刚到家。跟小林在楼下绕了三圈。刚才电梯里信号一回来，蹦出来一排我妈。"
         }
       ]
     },

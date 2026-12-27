@@ -50,13 +50,13 @@ public class ChapterFlowController : MonoBehaviour
         if (sessionController == null) return;
 
         if (loadFromJsonConfig)
-        {
             ReloadFromJsonAndRestart();
-            return;
-        }
-
-        if (initialStage != null)
+        else if (initialStage != null)
             StartStage(initialStage, clearExistingConversations: true);
+
+        // 只在冷启动时播放。调试重载、章节推进与对战重开都不重播。
+        if (currentStage != null && currentStage.stageId == "stage_01_prologue")
+            sessionController.PlayPrologueBoot(currentStage);
     }
 
     [ContextMenu("调试：重新加载 JSON 配置并重开")]
@@ -86,7 +86,11 @@ public class ChapterFlowController : MonoBehaviour
         firedRuleIndices.Clear();
 
         if (clearExistingConversations)
+        {
+            StoryProgress.Clear();
+            ContextClueManager.ResetAll();
             sessionController.ClearAllConversations();
+        }
 
         if (!string.IsNullOrWhiteSpace(stage.storyStartTime) || !string.IsNullOrWhiteSpace(stage.storyDate))
             GameClockService.SetStoryClock(stage.storyStartTime, stage.storyDate);
@@ -108,6 +112,33 @@ public class ChapterFlowController : MonoBehaviour
 
         EvaluateRules(StageTriggerType.OnStageStart, null, null);
     }
+
+#if UNITY_EDITOR
+    // 仅在编辑器试玩时使用。沿用教学胜利后的真实事件规则。
+    private void Update()
+    {
+        if (UnityEngine.InputSystem.Keyboard.current?.f7Key.wasPressedThisFrame == true)
+            PreviewFirstCommission();
+    }
+
+    [ContextMenu("试玩：直接进入晨光委托 (F7)")]
+    public void PreviewFirstCommission()
+    {
+        if (!Application.isPlaying || loadedCampaign?.EntryStage == null) return;
+        var entry = loadedCampaign.EntryStage;
+        var start = entry.eventRules.Find(r => r.triggerType == StageTriggerType.OnBattleWon &&
+            r.actions.Exists(a => a.conversationEntry?.conversationId == "client_chenguang"));
+        if (start == null) return;
+        StartStage(entry, true);
+        // 跳过备忘录首次打开的开场规则，避免重复进入教程。
+        for (int i = 0; i < entry.eventRules.Count; i++)
+            if (entry.eventRules[i].triggerType == StageTriggerType.OnConversationOpened &&
+                entry.eventRules[i].triggerConversationId == "sys_memo") firedRuleIndices.Add(i);
+        firedRuleIndices.Add(entry.eventRules.IndexOf(start));
+        ExecuteRuleActions(start);
+        sessionController.SelectConversation("client_chenguang");
+    }
+#endif
 
     private void HandleConversationOpened(ConversationOpenedEvent evt)
     {
@@ -166,6 +197,14 @@ public class ChapterFlowController : MonoBehaviour
     private void ExecuteRuleActions(StageEventRule rule)
     {
         if (rule == null || rule.actions == null || sessionController == null) return;
+
+        // 场间跳时只向前走。久停在页面上时不要把时钟拨回过去。
+        if (!string.IsNullOrWhiteSpace(rule.storyTime) &&
+            System.DateTime.TryParseExact(currentStage.storyDate + " " + rule.storyTime, "yyyy/MM/dd HH:mm",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var target) &&
+            target > GameClockService.CurrentDateTime)
+            GameClockService.SetStoryClock(rule.storyTime, currentStage.storyDate);
+        StoryProgress.Mark(rule.unlockKey);
 
         for (int i = 0; i < rule.actions.Count; i++)
         {

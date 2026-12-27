@@ -20,10 +20,10 @@ public class StoryReplyOptionView : MonoBehaviour
 
     private int boundOptionIndex = -1;
 
-    private static readonly Color TextNormal = new Color(0.137f, 0.169f, 0.227f, 1f);
-    private static readonly Color TextSelected = new Color(0.118f, 0.278f, 0.659f, 1f);
-    private static readonly Color IndexNormal = new Color(0.455f, 0.506f, 0.588f, 1f);
-    private static readonly Color IndexSelected = new Color(0.231f, 0.510f, 0.965f, 1f);
+    private static readonly Color TextNormal = new Color32(39, 57, 50, 255);
+    private static readonly Color TextSelected = new Color32(32, 75, 55, 255);
+    private static readonly Color IndexNormal = new Color32(79, 102, 87, 255);
+    private static readonly Color IndexSelected = new Color32(255, 254, 249, 255);
 
     public event Action<int> Clicked;
 
@@ -54,6 +54,8 @@ public class StoryReplyOptionView : MonoBehaviour
         if (replyBodyText != null)
         {
             replyBodyText.font = narrativeFont;
+            replyBodyText.fontSize = 18;
+            replyBodyText.fontStyle = FontStyle.Normal;
             replyBodyText.text = option != null ? option.replyText : string.Empty;
         }
 
@@ -63,6 +65,8 @@ public class StoryReplyOptionView : MonoBehaviour
         if (battleHintTagText != null && entersBattle)
         {
             battleHintTagText.font = uiFont;
+            battleHintTagText.color = TextSelected;
+            if (battleHintTagRoot.TryGetComponent<Image>(out var tag)) tag.color = new Color32(219, 232, 215, 255);
             battleHintTagText.text = "进入心距";
         }
 
@@ -85,7 +89,11 @@ public class StoryReplyOptionView : MonoBehaviour
         if (replyBodyText != null)
             replyBodyText.color = isSelected ? TextSelected : TextNormal;
         if (indexBadgeText != null)
+        {
             indexBadgeText.color = isSelected ? IndexSelected : IndexNormal;
+            if (indexBadgeText.transform.parent.TryGetComponent<Image>(out var badge))
+                badge.color = isSelected ? new Color32(57, 92, 78, 255) : new Color32(229, 236, 224, 255);
+        }
     }
 
     private void HandleClick()

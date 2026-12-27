@@ -257,6 +257,33 @@
       "partnerNormalReply": "",
       "partnerBacklashReply": "",
       "fusionRole": "Truth"
+    },
+    {
+      "id": "s1_light",
+      "displayName": "续个灯",
+      "color": "Insight",
+      "fusionRole": "None",
+      "tokenCost": 1,
+      "exhaustOnSend": true,
+      "iconResourcePath": "UI/MessageIcons/Icon_Msg_Resonate",
+      "effectSummary": "靠近1 · 破防5 · 发送后消耗",
+      "agentLines": [
+        "昨晚楼上那一脚是我。想给你续个灯。"
+      ],
+      "partnerNormalReply": "你倒是开门啊！",
+      "playableZone": {
+        "kind": "Any"
+      },
+      "normalEffects": [
+        {
+          "type": "ModifyBarrier",
+          "amount": -5
+        },
+        {
+          "type": "ModifyDistance",
+          "amount": -1
+        }
+      ]
     }
   ]
 }

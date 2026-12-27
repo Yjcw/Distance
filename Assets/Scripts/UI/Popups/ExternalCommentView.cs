@@ -50,8 +50,8 @@ public sealed class ExternalCommentView : MonoBehaviour
     private int defaultBodyFontSize;
     private float defaultBodyLineSpacing;
 
-    private static readonly Color ReplyBgColor = new Color(0.933f, 0.953f, 0.980f, 1f);
-    private static readonly Color ReplyTargetColor = new Color(0.369f, 0.420f, 0.502f, 1f);
+    private static readonly Color ReplyBgColor = new Color32(234, 239, 229, 255);
+    private static readonly Color ReplyTargetColor = new Color32(74, 100, 83, 255);
 
     public enum Vote { None, Like, Dislike }
 
@@ -63,7 +63,11 @@ public sealed class ExternalCommentView : MonoBehaviour
         onClick = clueClicked;
         onHover = clueHovered;
         initialBackground = avatar.sprite;
-        idleColor = timeLabel.color;
+        idleColor = new Color32(93, 112, 101, 255);
+        timeLabel.color = idleColor;
+        if (floor != null) floor.color = idleColor;
+        if (author != null) author.color = new Color32(37, 56, 50, 255);
+        if (reply != null && reply.GetComponentInChildren<Text>(true) is Text label) label.color = idleColor;
         up = likeIdle != null ? likeIdle : likeIcon.sprite;
         down = dislikeIdle != null ? dislikeIdle : dislikeIcon.sprite;
         upSelected = likeSelected != null ? likeSelected : up;
@@ -81,7 +85,8 @@ public sealed class ExternalCommentView : MonoBehaviour
         rootLayout = GetComponent<HorizontalLayoutGroup>();
         avatarLayout = avatar != null ? avatar.GetComponent<LayoutElement>() : null;
         bodyText = body != null ? body.GetComponent<Text>() : null;
-        defaultBgColor = rootBackground != null ? rootBackground.color : new Color(0.961f, 0.973f, 0.988f, 1f);
+        defaultBgColor = new Color32(244, 246, 239, 255);
+        if (bodyText != null) bodyText.color = new Color32(45, 62, 54, 255);
         defaultPadding = rootLayout != null
             ? new RectOffset(rootLayout.padding.left, rootLayout.padding.right, rootLayout.padding.top, rootLayout.padding.bottom)
             : new RectOffset(18, 18, 15, 14);

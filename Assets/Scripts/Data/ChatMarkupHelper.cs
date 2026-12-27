@@ -4,21 +4,111 @@ using UnityEngine;
 
 /// <summary>
 /// 对话剧本内联演出标记解析器（纯文本/JSON 自由配置，零代码侵入）：
-/// 支持在任意对方回复台词前/中写入犹豫输入标记（底部三点气泡原地柔消停顿，零布局跳动）：
+/// 1. 句前延迟标记（发送该句前先停顿指定秒数，再出现“对方正在输入…”）：
+///   - [[delay:1.5]]           ：发送本句前等待 1.5 秒（范围 0~60 秒）
+/// 2. 犹豫输入标记（底部三点气泡原地柔消停顿，零布局跳动）：
 ///   - [[hesitate]]            ：默认 1 次写写删删（三点气泡输入 1.30s → 原地柔消停顿 1.20s → 重新输入）
 ///   - [[hesitate:2]]          ：连续 2 次写写删删（欲言又止感拉满）
 ///   - [[hesitate:1.5]]        ：1 次写写删删，自定义首次假输入 1.5 秒
 ///   - [[hesitate:2,1.1]]      ：2 次写写删删，每次假输入 1.1 秒
 ///   - [[hesitate:2,1.1,1.3]]  ：2 次写写删删，每次假输入 1.1 秒、删字停顿 1.3 秒
-/// 可与 [[link:id]] 同时使用，渲染气泡与侧栏摘要时会自动隐藏该标记。
+/// 以上标记均可与 [[link:id]]、[[clue:id|文案]] 自由混搭，渲染气泡与侧栏摘要时会自动隐藏。
 /// </summary>
 public static class ChatMarkupHelper
 {
+    public struct FocusDirective
+    {
+        public bool HasFocus;
+        public bool IsClear;
+        public string TargetKey;
+        public string Caption;
+        public bool LockOutside;
+    }
+
     private const string HesitatePrefix = "[[hesitate";
+    private const string DelayPrefix = "[[delay:";
+    private const string FocusPrefix = "[[focus:";
     private const string TagSuffix = "]]";
 
     public const float DefaultHesitateTypingSeconds = 1.30f;
     public const float DefaultHesitateDeletePauseSeconds = 1.20f;
+    public const float MaxCustomDelaySeconds = 60f;
+
+    /// <summary>提取 [[focus:目标|提示文字|lock]] 或 [[focus:clear]] 界面高亮标记并返回剔除后的文本</summary>
+    public static bool TryExtractFocus(string rawText, out string strippedText, out FocusDirective directive)
+    {
+        strippedText = rawText ?? string.Empty;
+        directive = default;
+        if (string.IsNullOrEmpty(rawText)) return false;
+
+        int start = rawText.IndexOf(FocusPrefix, StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return false;
+
+        int end = rawText.IndexOf(TagSuffix, start + FocusPrefix.Length, StringComparison.Ordinal);
+        if (end < 0) return false;
+
+        string inner = rawText.Substring(start + FocusPrefix.Length, end - (start + FocusPrefix.Length)).Trim();
+        string[] parts = inner.Split('|');
+        string target = parts.Length > 0 ? parts[0].Trim() : string.Empty;
+
+        directive.HasFocus = true;
+        if (string.IsNullOrEmpty(target) ||
+            string.Equals(target, "clear", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(target, "none", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(target, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            directive.IsClear = true;
+        }
+        else
+        {
+            directive.TargetKey = target;
+            if (parts.Length >= 2)
+            {
+                string p1 = parts[1].Trim();
+                if (IsLockFlag(p1) && parts.Length == 2)
+                    directive.LockOutside = true;
+                else
+                    directive.Caption = p1;
+            }
+            if (parts.Length >= 3 && IsLockFlag(parts[2].Trim()))
+                directive.LockOutside = true;
+        }
+
+        string before = rawText.Substring(0, start);
+        string after = rawText.Substring(end + TagSuffix.Length);
+        strippedText = (before + after).TrimStart();
+        return true;
+    }
+
+    private static bool IsLockFlag(string token)
+    {
+        return string.Equals(token, "lock", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(token, "mask", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(token, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>提取 [[delay:秒数]] 标记并返回剔除该标记后的文本（未配置时返回 false）</summary>
+    public static bool TryExtractDelay(string rawText, out string strippedText, out float delaySeconds)
+    {
+        strippedText = rawText ?? string.Empty;
+        delaySeconds = 0f;
+        if (string.IsNullOrEmpty(rawText)) return false;
+
+        int start = rawText.IndexOf(DelayPrefix, StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return false;
+
+        int end = rawText.IndexOf(TagSuffix, start + DelayPrefix.Length, StringComparison.Ordinal);
+        if (end < 0) return false;
+
+        string arg = rawText.Substring(start + DelayPrefix.Length, end - (start + DelayPrefix.Length)).Trim();
+        if (float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out float sec))
+            delaySeconds = Mathf.Clamp(sec, 0f, MaxCustomDelaySeconds);
+
+        string before = rawText.Substring(0, start);
+        string after = rawText.Substring(end + TagSuffix.Length);
+        strippedText = (before + after).TrimStart();
+        return true;
+    }
 
     /// <summary>提取 [[hesitate...]] 参数并返回剔除标记后的干净文本</summary>
     public static bool TryExtractHesitation(
@@ -91,17 +181,19 @@ public static class ChatMarkupHelper
         return true;
     }
 
-    /// <summary>快速剔除 [[hesitate...]] 标记用于界面展示</summary>
+    /// <summary>快速剔除 [[delay:...]]、[[focus:...]] 与 [[hesitate...]] 演出标记用于界面展示</summary>
     public static string StripHesitationTag(string rawText)
     {
-        TryExtractHesitation(rawText, out string stripped, out _, out _);
+        TryExtractDelay(rawText, out string noDelay, out _);
+        TryExtractFocus(noDelay, out string noFocus, out _);
+        TryExtractHesitation(noFocus, out string stripped, out _, out _);
         return stripped;
     }
 
-    /// <summary>剔除 [[hesitate...]] 与 [[clue:id|文案]] 标记，返回用于侧栏摘要或字数统计的纯文本</summary>
+    /// <summary>剔除 [[delay:...]]、[[hesitate...]] 与 [[clue:id|文案]] 标记，返回用于侧栏摘要或字数统计的纯文本</summary>
     public static string StripInlineMarkupForPlainText(string rawText)
     {
-        string noHesitate = StripHesitationTag(rawText);
-        return ContextClueRegistry.StripClueMarkup(noHesitate);
+        string noPerf = StripHesitationTag(rawText);
+        return ContextClueRegistry.StripClueMarkup(noPerf);
     }
 }

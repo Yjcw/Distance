@@ -46,17 +46,17 @@ public class InlineClueTextHighlighter : MonoBehaviour, IPointerMoveHandler, IPo
     private const float FlashDuration = 0.36f;
 
     // 未提取（暖琥珀标记笔） vs 已提取（清透翡翠绿）
-    private static readonly Color UncollectedFillIdle = new Color(0.961f, 0.620f, 0.043f, 0.14f);
-    private static readonly Color UncollectedFillHover = new Color(0.961f, 0.620f, 0.043f, 0.28f);
-    private static readonly Color UncollectedLineIdle = new Color(0.851f, 0.467f, 0.024f, 0.78f);
-    private static readonly Color UncollectedLineHover = new Color(0.706f, 0.325f, 0.035f, 1.00f);
+    private static readonly Color UncollectedFillIdle = new Color32(212, 153, 53, 42);
+    private static readonly Color UncollectedFillHover = new Color32(212, 153, 53, 78);
+    private static readonly Color UncollectedLineIdle = new Color32(163, 104, 32, 204);
+    private static readonly Color UncollectedLineHover = new Color32(119, 77, 25, 255);
 
-    private static readonly Color CollectedFillIdle = new Color(0.063f, 0.725f, 0.506f, 0.13f);
-    private static readonly Color CollectedFillHover = new Color(0.063f, 0.725f, 0.506f, 0.24f);
-    private static readonly Color CollectedLineIdle = new Color(0.020f, 0.588f, 0.412f, 0.55f);
-    private static readonly Color CollectedLineHover = new Color(0.016f, 0.471f, 0.341f, 0.90f);
+    private static readonly Color CollectedFillIdle = new Color32(84, 143, 101, 39);
+    private static readonly Color CollectedFillHover = new Color32(84, 143, 101, 65);
+    private static readonly Color CollectedLineIdle = new Color32(68, 118, 84, 165);
+    private static readonly Color CollectedLineHover = new Color32(44, 91, 65, 232);
 
-    private static readonly Color FlashHighlightColor = new Color(0.063f, 0.725f, 0.506f, 0.48f);
+    private static readonly Color FlashHighlightColor = new Color32(84, 143, 101, 113);
 
     public bool HasClues => spans.Count > 0;
 

@@ -43,9 +43,27 @@ public sealed class SessionContext
     private Random rng;
     private int nextInstanceId = 1;
 
+    // 仅在结算时收集，预览、回看和布局刷新都不产生移牌记录。
+    internal int BattleGeneration { get; private set; }
+    internal void RecordDropCost(int cost)
+    {
+        if (transfers != null) transfers.DropCost = cost;
+    }
+    internal CardTransfers OpeningTransfers { get; private set; }
+    private CardTransfers transfers;
+    internal CardTransfers BeginTransfers() => transfers = UsesFusion ? new CardTransfers(this) : null;
+    internal void EndTransfers() => transfers = null;
+    internal CardTransfers TakeOpeningTransfers()
+    {
+        var opening = OpeningTransfers;
+        OpeningTransfers = null;
+        return opening;
+    }
+
     public const int HandLimit = 5;
     public const int TurnLimit = 10;
     public bool UsesFusion { get; private set; }
+    private bool discoveryDrawn;
     public bool ReadyForTruth => UsesFusion && Outcome == SessionOutcome.Ongoing && CurrentBarrier == 0 && CurrentDistance == 0;
     public bool CanPlan => UsesFusion && Outcome == SessionOutcome.Ongoing && !ReadyForTruth && CurrentContextTurn > 0;
     public int EmpathyStep { get; set; }
@@ -63,12 +81,38 @@ public sealed class SessionContext
             a == FusionRole.Space ? FusionRole.Listen : FusionRole.Confide);
     }
 
+    public MessageInstance CreateMessageInstance(MessageSO data, int variantIndex = 0)
+    {
+        string[] overrideLines = CaseConfig != null && data != null
+            ? CaseConfig.GetCardDialogueOverride(data.id)?.agentLines
+            : null;
+        return new MessageInstance(nextInstanceId++, data, variantIndex, overrideLines);
+    }
+
+    public string ResolvePartnerReply(MessageSO data, DistanceFitState fit)
+    {
+        if (data == null) return null;
+        if (CaseConfig != null)
+            return CaseConfig.ResolvePartnerReply(data, fit);
+        switch (fit)
+        {
+            case DistanceFitState.SweetSpot:
+                return !string.IsNullOrWhiteSpace(data.partnerSweetReply) ? data.partnerSweetReply : data.partnerNormalReply;
+            case DistanceFitState.Backlash:
+                return !string.IsNullOrWhiteSpace(data.partnerBacklashReply) ? data.partnerBacklashReply : data.partnerNormalReply;
+            default:
+                return data.partnerNormalReply;
+        }
+    }
+
     public bool TryFuse(int first, int second)
     {
         var result = PreviewFusion(first, second);
         if (result == null) return false;
+        transfers?.Add(CardTransfers.Kind.Fuse, hand[Math.Min(first, second)]);
+        transfers?.Add(CardTransfers.Kind.Fuse, hand[Math.Max(first, second)]);
         hand.RemoveAt(Math.Max(first, second));
-        hand[Math.Min(first, second)] = new MessageInstance(nextInstanceId++, result);
+        hand[Math.Min(first, second)] = CreateMessageInstance(result, nextInstanceId);
         return true;
     }
 
@@ -84,18 +128,26 @@ public sealed class SessionContext
     public bool ZeroDistanceUnlocked => CurrentBarrier <= 0;
 
     public int CurrentTokens { get; private set; }
-    public int MaxTokens => UsesFusion ? 3 : CaseConfig != null ? CaseConfig.tokensPerTurn : 3;
+    public int MaxTokens => CaseConfig != null && CaseConfig.tokensPerTurn > 0 ? CaseConfig.tokensPerTurn : 3;
+    public int EffectiveHandLimit => CaseConfig != null ? Math.Max(0, CaseConfig.handLimit) : HandLimit;
+    public int HandDrawCount => CaseConfig != null ? Math.Max(1, CaseConfig.handDrawCount) : HandLimit;
+    public bool DiscardHandOnEndTurn => CaseConfig != null ? CaseConfig.EffectiveDiscardHandOnEndTurn : !UsesFusion;
+    public bool RefillHandToLimit => CaseConfig != null ? CaseConfig.EffectiveRefillToLimit : UsesFusion;
+    public int DiscardTokenCost => CaseConfig != null ? Math.Max(0, CaseConfig.discardTokenCost) : 1;
+    public int MaxDiscardPerTurn => CaseConfig != null ? Math.Max(0, CaseConfig.maxDiscardPerTurn) : 0;
+    public bool ExhaustSentCards => CaseConfig != null && CaseConfig.exhaustSentCards;
     public int PendingNextTurnBonusDraw { get; private set; }
     public int CurrentContextTurn { get; private set; }
-    public int BaseMaxContextTurns => UsesFusion ? TurnLimit : CaseConfig != null ? CaseConfig.maxContextTurns : 0;
+    public int BaseMaxContextTurns => CaseConfig != null ? CaseConfig.maxContextTurns : (UsesFusion ? TurnLimit : 0);
     public int ContextTurnReduction { get; private set; }
     public int MaxContextTurns
     {
         get
         {
-            if (UsesFusion) return TurnLimit;
-            if (CaseConfig == null || CaseConfig.maxContextTurns <= 0) return 0;
-            return Math.Max(1, CaseConfig.maxContextTurns - ContextTurnReduction);
+            int baseTurns = BaseMaxContextTurns;
+            if (baseTurns <= 0) return 0;
+            if (UsesFusion) return baseTurns;
+            return Math.Max(1, baseTurns - ContextTurnReduction);
         }
     }
     public int IntentCursor { get; private set; }
@@ -124,6 +176,9 @@ public sealed class SessionContext
     {
         CaseConfig = caseConfig ?? throw new ArgumentNullException(nameof(caseConfig));
         UsesFusion = caseConfig.UsesFusion;
+        BattleGeneration++;
+        OpeningTransfers = transfers = null;
+        discoveryDrawn = false;
         EmpathyStep = 0;
         bool preferSpace = modifier?.PreferSpace == true;
         if (UsesFusion) modifier = null; // Fixed budget and deck. Only the preparation colour carries over.
@@ -161,23 +216,70 @@ public sealed class SessionContext
         FailReason = SessionFailReason.None;
         LastPartnerTurnResult = null;
 
+        if (caseConfig.starterHand != null)
+        {
+            for (int i = 0; i < caseConfig.starterHand.Count; i++)
+            {
+                MessageDeckEntry entry = caseConfig.starterHand[i];
+                if (entry.message == null || entry.count <= 0) continue;
+                for (int copy = 0; copy < entry.count; copy++)
+                    hand.Add(CreateMessageInstance(entry.message, copy));
+            }
+        }
+
         if (caseConfig.starterMessages != null)
         {
+            int expressIdx = -1, spaceIdx = -1;
+            if (UsesFusion && preferSpace)
+            {
+                for (int i = 0; i < caseConfig.starterMessages.Count; i++)
+                {
+                    MessageSO m = caseConfig.starterMessages[i].message;
+                    if (m == null) continue;
+                    if (expressIdx < 0 && m.fusionRole == FusionRole.Express) expressIdx = i;
+                    else if (spaceIdx < 0 && m.fusionRole == FusionRole.Space) spaceIdx = i;
+                }
+            }
+
             for (int i = 0; i < caseConfig.starterMessages.Count; i++)
             {
                 MessageDeckEntry entry = caseConfig.starterMessages[i];
                 if (entry.message == null || entry.count <= 0) continue;
                 int copies = entry.count;
-                if (UsesFusion)
+                if (preferSpace && expressIdx >= 0 && spaceIdx >= 0)
                 {
-                    if (entry.message.fusionRole == FusionRole.Space) copies = preferSpace ? 7 : 6;
-                    else if (entry.message.fusionRole == FusionRole.Express) copies = preferSpace ? 6 : 7;
-                    else continue;
+                    int expCnt = caseConfig.starterMessages[expressIdx].count;
+                    int spCnt = caseConfig.starterMessages[spaceIdx].count;
+                    if (expCnt > spCnt)
+                    {
+                        if (i == expressIdx) copies = spCnt;
+                        else if (i == spaceIdx) copies = expCnt;
+                    }
                 }
                 for (int copy = 0; copy < copies; copy++)
-                {
-                    drawPile.Add(new MessageInstance(nextInstanceId++, entry.message, copy));
-                }
+                    drawPile.Add(CreateMessageInstance(entry.message, copy));
+            }
+        }
+
+        if (caseConfig.starterDiscard != null)
+        {
+            for (int i = 0; i < caseConfig.starterDiscard.Count; i++)
+            {
+                MessageDeckEntry entry = caseConfig.starterDiscard[i];
+                if (entry.message == null || entry.count <= 0) continue;
+                for (int copy = 0; copy < entry.count; copy++)
+                    discardPile.Add(CreateMessageInstance(entry.message, copy));
+            }
+        }
+
+        if (caseConfig.starterExhaust != null)
+        {
+            for (int i = 0; i < caseConfig.starterExhaust.Count; i++)
+            {
+                MessageDeckEntry entry = caseConfig.starterExhaust[i];
+                if (entry.message == null || entry.count <= 0) continue;
+                for (int copy = 0; copy < entry.count; copy++)
+                    exhaustPile.Add(CreateMessageInstance(entry.message, copy));
             }
         }
 
@@ -187,11 +289,14 @@ public sealed class SessionContext
             {
                 MessageSO bonus = modifier.BonusMessages[i];
                 if (bonus != null)
-                    drawPile.Add(new MessageInstance(nextInstanceId++, bonus, i));
+                    drawPile.Add(CreateMessageInstance(bonus, i));
             }
         }
 
         Shuffle(drawPile);
+        OpeningTransfers = BeginTransfers();
+        if (OpeningTransfers != null)
+            foreach (var card in hand) OpeningTransfers.Add(CardTransfers.Kind.Starter, card);
     }
 
     public int ClampDistance(int rawDistance)
@@ -254,7 +359,7 @@ public sealed class SessionContext
         if (extra == null) return 0;
         int injectCount = Math.Max(1, count);
         for (int n = 0; n < injectCount; n++)
-            discardPile.Add(new MessageInstance(nextInstanceId++, extra, n));
+            discardPile.Add(CreateMessageInstance(extra, n));
         return injectCount;
     }
 
@@ -416,32 +521,52 @@ public sealed class SessionContext
 
     public void MoveToDiscard(MessageInstance item)
     {
-        if (item != null) discardPile.Add(item);
+        if (item == null) return;
+        discardPile.Add(item);
+        transfers?.Add(CardTransfers.Kind.Discard, item);
     }
 
     public void MoveToExhaust(MessageInstance item)
     {
-        if (item != null) exhaustPile.Add(item);
+        if (item == null) return;
+        exhaustPile.Add(item);
+        transfers?.Add(CardTransfers.Kind.Exhaust, item);
     }
 
     public void DiscardAllHand()
     {
         for (int i = 0; i < hand.Count; i++)
         {
-            discardPile.Add(hand[i]);
+            MoveToDiscard(hand[i]);
         }
         hand.Clear();
     }
 
     public int DrawMessages(int count)
     {
-        if (UsesFusion) count = Math.Min(count, HandLimit - hand.Count);
+        if (EffectiveHandLimit > 0)
+            count = Math.Min(count, Math.Max(0, EffectiveHandLimit - hand.Count));
         int drawn = 0;
-        for (int i = 0; i < count; i++)
+        // 探索所得的话术占一次正常补牌名额。满手时顺延，不抽走原牌库中的牌。
+        if (count > 0 && !discoveryDrawn && CaseConfig.discoveryTurn > 0 &&
+            CurrentContextTurn >= CaseConfig.discoveryTurn && StoryProgress.Allows(CaseConfig.discoveryKey))
+        {
+            var bonus = CaseConfig.FindExtraMessage(CaseConfig.discoveryMessageId);
+            if (bonus != null)
+            {
+                var found = CreateMessageInstance(bonus);
+                hand.Add(found);
+                transfers?.Add(CardTransfers.Kind.Discover, found);
+                discoveryDrawn = true;
+                drawn++;
+            }
+        }
+        for (int i = drawn; i < count; i++)
         {
             if (drawPile.Count == 0)
             {
                 if (discardPile.Count == 0) break;
+                transfers?.Add(CardTransfers.Kind.Recycle, null, discardPile.Count);
                 drawPile.AddRange(discardPile);
                 discardPile.Clear();
                 Shuffle(drawPile);
@@ -451,8 +576,10 @@ public sealed class SessionContext
             MessageInstance next = drawPile[lastIdx];
             drawPile.RemoveAt(lastIdx);
             hand.Add(next);
+            transfers?.Add(CardTransfers.Kind.Draw, next);
             drawn++;
         }
+        if (transfers == OpeningTransfers) EndTransfers();
         return drawn;
     }
 
@@ -539,7 +666,7 @@ public sealed class SessionContext
                         int injectCount = Math.Max(1, eff.amount);
                         for (int n = 0; n < injectCount; n++)
                         {
-                            discardPile.Add(new MessageInstance(nextInstanceId++, extra, delta.InjectedCount));
+                            discardPile.Add(CreateMessageInstance(extra, delta.InjectedCount));
                             delta.InjectedCount++;
                         }
                     }

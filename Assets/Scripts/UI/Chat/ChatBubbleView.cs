@@ -4,7 +4,7 @@ using UnityEngine.UI;
 public enum ChatSenderRole
 {
     Partner, // 对话对象（左侧白底气泡 + 左侧头像）
-    Agent,   // 玩家操控的 AI Agent（右侧浅蓝气泡 + 右侧头像）
+    Agent,   // 玩家操控的 AI Agent（右侧浅绿气泡 + 右侧头像）
     System   // 系统状态/战报提示（居中浅灰胶囊）
 }
 
@@ -55,16 +55,16 @@ public class ChatBubbleView : MonoBehaviour
     private float popInTimer = -1f;
     private const float PopInDuration = 0.20f;
 
-    private static readonly Color PartnerTextColor = new Color(0.086f, 0.118f, 0.169f, 1f);
-    private static readonly Color AgentTextColor = new Color(0.071f, 0.110f, 0.180f, 1f);
-    private static readonly Color SystemTextColor = new Color(0.420f, 0.467f, 0.549f, 1f);
-    private static readonly Color SystemDividerTextColor = new Color(0.545f, 0.592f, 0.667f, 1f);
-    private static readonly Color PartnerSenderColor = new Color(0.420f, 0.463f, 0.537f, 1f);
-    private static readonly Color AgentSenderColor = new Color(0.231f, 0.510f, 0.965f, 1f);
-    private static readonly Color LinkCardPartnerBg = new Color(0.953f, 0.969f, 0.996f, 1f);
+    private static readonly Color PartnerTextColor = new Color32(40, 55, 51, 255);
+    private static readonly Color AgentTextColor = new Color32(34, 52, 46, 255);
+    private static readonly Color SystemTextColor = new Color32(76, 92, 82, 255);
+    private static readonly Color SystemDividerTextColor = new Color32(91, 104, 96, 255);
+    private static readonly Color PartnerSenderColor = new Color32(88, 102, 94, 255);
+    private static readonly Color AgentSenderColor = new Color32(57, 91, 72, 255);
+
     private static readonly Color LinkCardAgentBg = new Color(1f, 1f, 1f, 0.92f);
-    private static readonly Color DeliveryMutedColor = new Color(0.569f, 0.616f, 0.686f, 1f);
-    private static readonly Color DeliveryReadColor = new Color(0.306f, 0.557f, 0.878f, 1f);
+    private static readonly Color DeliveryMutedColor = new Color32(92, 106, 97, 255);
+    private static readonly Color DeliveryReadColor = new Color32(53, 100, 82, 255);
 
     private void Awake()
     {
@@ -75,6 +75,7 @@ public class ChatBubbleView : MonoBehaviour
     private void OnDisable()
     {
         boundLinkId = null;
+        if (linkPreviewImage) linkPreviewImage.sprite = null;
         popInTimer = -1f;
         ResetPopVisual();
     }
@@ -87,11 +88,7 @@ public class ChatBubbleView : MonoBehaviour
         float ease = 1f - Mathf.Pow(1f - t, 3f);
 
         if (canvasGroup != null) canvasGroup.alpha = ease;
-        if (bubbleRect != null)
-        {
-            float s = Mathf.Lerp(0.95f, 1f, ease);
-            bubbleRect.localScale = new Vector3(s, s, 1f);
-        }
+
 
         if (t >= 1f)
         {
@@ -105,7 +102,7 @@ public class ChatBubbleView : MonoBehaviour
         if (!Application.isPlaying) return;
         popInTimer = 0f;
         if (canvasGroup != null) canvasGroup.alpha = 0f;
-        if (bubbleRect != null) bubbleRect.localScale = new Vector3(0.95f, 0.95f, 1f);
+        if (bubbleRect != null) bubbleRect.localScale = Vector3.one;
     }
 
     private void ResetPopVisual()
@@ -143,6 +140,60 @@ public class ChatBubbleView : MonoBehaviour
     {
         if (linkCardButton != null)
             linkCardButton.onClick.RemoveListener(HandleLinkCardClicked);
+    }
+
+    private Image linkPreviewImage;
+
+    private void ConfigureLinkCard(ExternalLinkEntry entry)
+    {
+        // 禁止内部可伸展的标题行把整条消息拉满。正文与卡片仍由原布局排版。
+        if (linkCardRoot.TryGetComponent<LayoutElement>(out var bounds))
+        {
+            bounds.flexibleWidth = 0;
+            bounds.preferredWidth = Mathf.Min(620f, maxBubbleTextWidth);
+            // 外链卡片保持紧凑的信息卡比例，避免旧 prefab 的初始高度参与布局反馈。
+            bounds.flexibleHeight = 0;
+            bounds.preferredHeight = 132f;
+            bounds.minHeight = 132f;
+        }
+        var sprite = string.IsNullOrEmpty(entry.imageResourcePath) ? null : Resources.Load<Sprite>(entry.imageResourcePath);
+        if (sprite != null && linkPreviewImage == null)
+        {
+            var thumb = new GameObject("PreviewPhoto", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            thumb.layer = linkCardRoot.layer;
+            thumb.transform.SetParent(linkCardRoot.transform, false);
+            thumb.transform.SetSiblingIndex(1);
+            linkPreviewImage = thumb.GetComponent<Image>();
+            linkPreviewImage.raycastTarget = false;
+            linkPreviewImage.preserveAspect = true;
+            var shape = thumb.GetComponent<LayoutElement>();
+            shape.minWidth = shape.preferredWidth = 148;
+            shape.minHeight = 84;
+        }
+        if (linkPreviewImage != null)
+        {
+            linkPreviewImage.sprite = sprite;
+            linkPreviewImage.gameObject.SetActive(sprite != null);
+        }
+        if (linkTitleText)
+        {
+            linkTitleText.fontStyle = FontStyle.Normal;
+            linkTitleText.fontSize = 18;
+        }
+        if (linkSourceText) linkSourceText.fontSize = 13;
+        if (linkSnippetText) linkSnippetText.fontSize = 14;
+        if (linkActionText) linkActionText.fontSize = 13;
+
+        // 动态切换外链卡片时，父级布局组不会总是自动重算，尤其是对象池复用的气泡。
+        // 逐级重建可以让 620px 上限立即落到卡片与气泡上，避免残留 prefab 的 100px 初始尺寸。
+        Canvas.ForceUpdateCanvases();
+        RectTransform layoutNode = linkCardRoot.transform as RectTransform;
+        while (layoutNode != null)
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(layoutNode);
+            layoutNode = layoutNode.parent as RectTransform;
+        }
+        Canvas.ForceUpdateCanvases();
     }
 
     private void HandleLinkCardClicked()
@@ -268,7 +319,7 @@ public class ChatBubbleView : MonoBehaviour
             if (showBody)
             {
                 bodyText.font = isSystem ? uiFont : narrativeFont;
-                bodyText.fontSize = isTimestamp ? 11 : (isSystem ? 12 : 17);
+                bodyText.fontSize = isTimestamp ? 13 : (isSystem ? 13 : 19);
                 bodyText.lineSpacing = isSystem ? 1.1f : 1.16f;
                 bodyText.alignment = isSystem ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
                 bodyText.color = isPartner
@@ -305,6 +356,8 @@ public class ChatBubbleView : MonoBehaviour
         if (linkCardRoot != null)
         {
             linkCardRoot.SetActive(hasLink);
+            if (hasLink) ConfigureLinkCard(linkEntry);
+            else if (linkPreviewImage) linkPreviewImage.sprite = null;
             if (hasLink)
             {
                 ExternalLinkTheme theme = ExternalLinkRegistry.ResolveTheme(linkEntry);
@@ -340,7 +393,8 @@ public class ChatBubbleView : MonoBehaviour
 
                 if (linkTitleText != null)
                 {
-                    linkTitleText.font = uiFont;
+                    linkTitleText.font = narrativeFont;
+                    linkTitleText.color = PartnerTextColor;
                     linkTitleText.text = string.IsNullOrEmpty(linkEntry.cardTitle) ? linkEntry.postTitle : linkEntry.cardTitle;
                 }
 
@@ -351,6 +405,7 @@ public class ChatBubbleView : MonoBehaviour
                     if (hasSnip)
                     {
                         linkSnippetText.font = uiFont;
+                        linkSnippetText.color = DeliveryMutedColor;
                         linkSnippetText.text = linkEntry.cardSnippet;
                     }
                 }

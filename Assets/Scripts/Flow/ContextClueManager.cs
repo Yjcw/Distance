@@ -208,7 +208,7 @@ public static class ContextClueManager
     public static int ComputeEffectiveMaxContextTurns(SessionCaseSO caseConfig)
     {
         if (caseConfig == null || caseConfig.maxContextTurns <= 0) return 0;
-        if (caseConfig.UsesFusion) return SessionContext.TurnLimit;
+        if (caseConfig.UsesFusion) return caseConfig.maxContextTurns;
         int cost = ComputeMountedTurnCost(caseConfig);
         return Mathf.Max(1, caseConfig.maxContextTurns - cost);
     }

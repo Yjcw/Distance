@@ -95,6 +95,18 @@ public class DistanceTrackView : MonoBehaviour
         }
     }
 
+    internal void React(int fitIndex, bool unlocked)
+    {
+        if (fitIndex >= 0 && fitIndex < spawnedSlots.Count) spawnedSlots[fitIndex].Pulse();
+        if (unlocked && spawnedSlots.Count > 0) spawnedSlots[0].FadeLock();
+    }
+
+    internal void ResetPlayback()
+    {
+        hasSnappedCursor = false;
+        foreach (var slot in spawnedSlots) slot.ResetPlayback();
+    }
+
     private void UpdateTrajectoryBanner(
         int currentDist,
         int? previewDist,
@@ -148,6 +160,7 @@ public class DistanceTrackView : MonoBehaviour
         if (!Application.isPlaying || slidingAgentPin == null || slotContainer == null) return;
         if (trackedCurrentDistance < 0 || trackedCurrentDistance >= spawnedSlots.Count) return;
 
+        if (BattleCardMotion.Reduced) { SnapAgentPinImmediate(); return; }
         float targetX = ComputeSlotLocalX(trackedCurrentDistance);
         float bob = currentInDanger
             ? Mathf.Sin(Time.unscaledTime * 16f) * 2.2f

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -80,6 +81,8 @@ public class SessionHUDView : MonoBehaviour
     private StatusBuffBarView partnerBuffBar;
     private StatusBuffBarView agentBuffBar;
     private DraftQueueBarView draftQueueBar;
+    internal DraftQueueBarView DraftBar => draftQueueBar;
+    private TutorialFocusOverlay tutorialFocusOverlay;
     private RectTransform distanceTrackPanelRect;
     private RectTransform drawPileButtonRect;
     private RectTransform rightPileButtonsRect;
@@ -106,6 +109,7 @@ public class SessionHUDView : MonoBehaviour
 
     // 统一泛型对象池：复用手牌、历史气泡与剧情回复选项
     private UIPool<MessageItemView> handPool;
+    internal BattleCardMotion CardMotion { get; private set; }
     private UIPool<ChatBubbleView> chatPool;
     private UIPool<StoryReplyOptionView> storyReplyPool;
 
@@ -122,7 +126,7 @@ public class SessionHUDView : MonoBehaviour
 
     private const float HeaderTransitionDuration = 0.20f;
     private const float HeaderDotStepSeconds = 0.38f;
-    private static readonly Color TypingStatusBlue = new Color(0.231f, 0.510f, 0.965f, 1f);
+    private static readonly Color TypingStatusColor = new Color32(65, 106, 86, 255);
     private static readonly string[] HeaderTypingDotFrames =
     {
         "● 对方正在输入.",
@@ -152,6 +156,87 @@ public class SessionHUDView : MonoBehaviour
     public bool IsExternalLinkPopupVisible => externalLinkPopup != null && externalLinkPopup.IsVisible;
     public bool IsContextCluePopupVisible => contextCluePopup != null && contextCluePopup.IsVisible;
     public bool IsInterpretationModalVisible => clueInterpretationModal != null && clueInterpretationModal.IsVisible;
+    public bool IsTutorialFocusActive => tutorialFocusOverlay != null && tutorialFocusOverlay.IsVisible;
+    public string ActiveTutorialFocusKey => tutorialFocusOverlay != null ? tutorialFocusOverlay.ActiveTargetKey : string.Empty;
+
+    public void ShowTutorialFocus(string targetKey, string caption, bool lockOutside)
+    {
+        if (CardMotion?.Busy == true || CardMotion?.Editing == true)
+        {
+            pendingFocus = () => ShowTutorialFocus(targetKey, caption, lockOutside);
+            return;
+        }
+        pendingFocus = null;
+        if (tutorialFocusOverlay == null)
+            tutorialFocusOverlay = TutorialFocusOverlay.Create(ResolveOverlayRoot());
+        if (tutorialFocusOverlay == null) return;
+        string key = targetKey ?? string.Empty;
+        tutorialFocusOverlay.Show(key, () => ResolveTutorialFocusTarget(key), caption, lockOutside);
+    }
+
+    private Action pendingFocus;
+    public void HideTutorialFocus()
+    {
+        pendingFocus = null;
+        if (tutorialFocusOverlay != null)
+            tutorialFocusOverlay.Hide();
+    }
+
+    private RectTransform ResolveTutorialFocusTarget(string targetKey)
+    {
+        if (string.IsNullOrWhiteSpace(targetKey)) return null;
+        string key = targetKey.Trim();
+
+        if (key.StartsWith("Hand:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (int.TryParse(key.Substring(5).Trim(), out int idx) && handPool != null && idx >= 0 && idx < handPool.ActiveCount)
+                return handPool.Items[idx] != null ? handPool.Items[idx].GetComponent<RectTransform>() : null;
+            return null;
+        }
+
+        if (key.Equals("DistanceTrack", StringComparison.OrdinalIgnoreCase))
+            return distanceTrackPanelRect != null ? distanceTrackPanelRect : (distanceTrackView != null ? distanceTrackView.GetComponent<RectTransform>() : null);
+        if (key.Equals("BarrierBar", StringComparison.OrdinalIgnoreCase))
+            return barrierBarFillImage != null ? (barrierBarFillImage.transform.parent as RectTransform ?? barrierBarFillImage.rectTransform) : null;
+        if (key.Equals("IntentBanner", StringComparison.OrdinalIgnoreCase))
+            return intentTitleText != null ? (intentTitleText.transform.parent as RectTransform ?? intentTitleText.rectTransform) : null;
+        if (key.Equals("ContextTurn", StringComparison.OrdinalIgnoreCase))
+            return contextTurnText != null ? (contextTurnText.transform.parent as RectTransform ?? contextTurnText.rectTransform) : null;
+        if (key.Equals("Tokens", StringComparison.OrdinalIgnoreCase))
+            return tokenMeterView != null ? tokenMeterView.GetComponent<RectTransform>() : null;
+        if (key.Equals("PlanBar", StringComparison.OrdinalIgnoreCase))
+            return planBar;
+        if (key.Equals("PlanFuse", StringComparison.OrdinalIgnoreCase))
+            return planButtons[0] != null ? planButtons[0].GetComponent<RectTransform>() : null;
+        if (key.Equals("PlanDrop", StringComparison.OrdinalIgnoreCase))
+            return planButtons[1] != null ? planButtons[1].GetComponent<RectTransform>() : null;
+        if (key.Equals("PlanConsume", StringComparison.OrdinalIgnoreCase))
+            return planButtons[2] != null ? planButtons[2].GetComponent<RectTransform>() : null;
+        if (key.Equals("PlanDirection", StringComparison.OrdinalIgnoreCase))
+            return planButtons[3] != null ? planButtons[3].GetComponent<RectTransform>() : null;
+        if (key.Equals("DraftQueue", StringComparison.OrdinalIgnoreCase))
+            return draftQueueBar != null ? draftQueueBar.GetComponent<RectTransform>() : null;
+        if (key.Equals("Hand", StringComparison.OrdinalIgnoreCase))
+            return handContainer as RectTransform;
+        if (key.Equals("SendButton", StringComparison.OrdinalIgnoreCase))
+            return sendButton != null ? sendButton.GetComponent<RectTransform>() : null;
+        if (key.Equals("EndTurnButton", StringComparison.OrdinalIgnoreCase))
+            return endTurnButton != null ? endTurnButton.GetComponent<RectTransform>() : null;
+        if (key.Equals("DrawPile", StringComparison.OrdinalIgnoreCase))
+            return drawPileButton != null ? drawPileButton.GetComponent<RectTransform>() : null;
+        if (key.Equals("DiscardPile", StringComparison.OrdinalIgnoreCase))
+            return discardPileButton != null ? discardPileButton.GetComponent<RectTransform>() : null;
+        if (key.Equals("ExhaustPile", StringComparison.OrdinalIgnoreCase))
+            return exhaustPileButton != null ? exhaustPileButton.GetComponent<RectTransform>() : null;
+        if (key.Equals("ClueButton", StringComparison.OrdinalIgnoreCase))
+            return contextClueHeaderRect;
+        if (key.Equals("StoryReplies", StringComparison.OrdinalIgnoreCase))
+            return storyReplyContainer as RectTransform;
+        if (key.Equals("ConversationList", StringComparison.OrdinalIgnoreCase))
+            return sessionListView != null ? sessionListView.GetComponent<RectTransform>() : null;
+
+        return null;
+    }
 
     public void HideExternalLinkPopup()
     {
@@ -196,6 +281,10 @@ public class SessionHUDView : MonoBehaviour
                 item.HoverChanged -= HandleMessageHoverChanged;
             });
 
+        if (handContainer != null && drawPileButton && discardPileButton && exhaustPileButton)
+            CardMotion = new BattleCardMotion(this, handPool, handContainer, battleUISkin,
+                drawPileButton, discardPileButton, exhaustPileButton);
+
         chatPool = new UIPool<ChatBubbleView>(chatBubblePrefab, chatContentRoot);
 
         storyReplyPool = new UIPool<StoryReplyOptionView>(
@@ -225,7 +314,33 @@ public class SessionHUDView : MonoBehaviour
         if (newMessagePillButton != null)
         {
             newMessagePillButton.onClick.AddListener(JumpToLatestMessages);
+            if (newMessagePillButton.image) newMessagePillButton.image.color = new Color32(56, 89, 75, 255);
+            if (newMessagePillText) newMessagePillText.color = Color.white;
             newMessagePillButton.gameObject.SetActive(false);
+        }
+
+        if (rightEmptyStateRoot != null)
+        {
+            // Empty-state fills hide the composer seam without covering the window corners.
+            foreach (var fill in rightEmptyStateRoot.GetComponentsInChildren<Image>(true))
+                if (fill.name == "BackgroundFill" || fill.name == "BottomCornerSafeFill")
+                    fill.color = new Color32(246, 246, 240, 255);
+            foreach (var label in rightEmptyStateRoot.GetComponentsInChildren<Text>(true))
+                label.color = label.name == "EmptyTitle"
+                    ? new Color32(51, 77, 69, 255)
+                    : new Color32(88, 102, 94, 255);
+        }
+
+        // The same white sprite is also used by other controls. Tint only this button.
+        if (sendButton != null)
+        {
+            var colors = sendButton.colors;
+            colors.normalColor = new Color32(51, 77, 69, 255);
+            colors.highlightedColor = new Color32(65, 97, 83, 255);
+            colors.selectedColor = colors.normalColor;
+            colors.pressedColor = new Color32(36, 57, 51, 255);
+            colors.disabledColor = new Color32(109, 125, 115, 255);
+            sendButton.colors = colors;
         }
 
         InitializeBattleUi();
@@ -237,8 +352,15 @@ public class SessionHUDView : MonoBehaviour
         GameEventBus.Subscribe<ContextClueInterpretationChangedEvent>(HandleInterpretationChanged);
     }
 
+    private void OnDisable()
+    {
+        CardMotion?.Cancel();
+        pendingFocus = pendingPreview = null;
+    }
+
     private void OnDestroy()
     {
+        foreach (var clip in cardClips) if (clip != null) Destroy(clip);
         GameEventBus.Unsubscribe<ContextClueCollectedEvent>(HandleContextClueCollected);
         GameEventBus.Unsubscribe<ContextClueMountChangedEvent>(HandleContextClueMountChanged);
         GameEventBus.Unsubscribe<ContextClueInterpretationRequestedEvent>(HandleInterpretationRequested);
@@ -282,6 +404,7 @@ public class SessionHUDView : MonoBehaviour
             if (statusBuffTooltip != null) statusBuffTooltip.Hide();
 
             HidePilePopup();
+            HideTutorialFocus();
             ShowEndOverlay(false, "", "", true);
             SetSelectedHandIndex(-1, false);
         }
@@ -313,7 +436,7 @@ public class SessionHUDView : MonoBehaviour
         // 严格按 1920×1080 像素预算分配空间：Battle 态为 52px 待发草稿栏留足干净通道，手牌区保持 226px 不变
         if (chatFeedRect != null)
         {
-            chatFeedRect.offsetMin = isBattle ? new Vector2(0f, 174f) : new Vector2(0f, 12f);
+            chatFeedRect.offsetMin = isBattle ? new Vector2(0f, 212f) : new Vector2(0f, 12f);
             chatFeedRect.offsetMax = isBattle ? new Vector2(0f, -98f) : new Vector2(0f, -12f);
         }
 
@@ -321,6 +444,7 @@ public class SessionHUDView : MonoBehaviour
 
         if (!isBattle)
         {
+            ResetPresentation();
             if (sendLabel != null) sendLabel.text = originalSendLabel;
             HidePilePopup();
             if (partnerBuffBar != null) partnerBuffBar.Clear();
@@ -332,10 +456,16 @@ public class SessionHUDView : MonoBehaviour
         RefreshContextClueHeaderButton();
     }
 
+    private static Color BarrierTint(float ratio) =>
+        Color.Lerp(new Color32(180, 100, 79, 255), new Color32(83, 121, 97, 255), ratio);
+
     /// <summary>切会话时重置进度条缓动标志，让新会话的心防/稳定度立即对齐</summary>
     public void ResetBarSmoothing()
     {
         hasInitializedBars = false;
+        lastTurn = -1;
+        distanceTrackView?.ResetPlayback();
+        ResetPresentation();
     }
 
     public void RefreshConversationList(
@@ -397,7 +527,7 @@ public class SessionHUDView : MonoBehaviour
             {
                 int dotIdx = Mathf.Clamp(lastTypingDotCount, 0, HeaderTypingDotFrames.Length - 1);
                 phaseStatusText.text = HeaderTypingDotFrames[dotIdx];
-                phaseStatusText.color = TypingStatusBlue;
+                phaseStatusText.color = TypingStatusColor;
             }
             else
             {
@@ -408,6 +538,11 @@ public class SessionHUDView : MonoBehaviour
 
         if (contextTurnText != null && mode == ConversationMode.Battle)
         {
+            if (lastTurn != currentTurn)
+            {
+                lastTurn = currentTurn;
+                if (maxContextTurns > 0 && currentTurn >= maxContextTurns-1) turnPulse = .5f;
+            }
             if (maxContextTurns > 0)
             {
                 contextTurnText.text = contextTurnReduction > 0
@@ -425,15 +560,14 @@ public class SessionHUDView : MonoBehaviour
     private void Update()
     {
         if (!Application.isPlaying) return;
-        float speed = Time.unscaledDeltaTime * 9f;
+        UpdatePresentation();
+        float speed = BattleCardMotion.Reduced ? 1 : Time.unscaledDeltaTime * 9f;
 
         if (barrierBarFillImage != null)
         {
             float cur = Mathf.Lerp(barrierBarFillImage.fillAmount, targetBarrierFill, speed);
             barrierBarFillImage.fillAmount = cur;
-            Color warmRose = new Color(0.941f, 0.369f, 0.533f, 1f);
-            Color iceBlue = new Color(0.243f, 0.584f, 0.941f, 1f);
-            barrierBarFillImage.color = Color.Lerp(warmRose, iceBlue, cur);
+            barrierBarFillImage.color = BarrierTint(cur);
         }
 
         if (stabilityBarFillImage != null)
@@ -451,6 +585,8 @@ public class SessionHUDView : MonoBehaviour
         // Smooth scroll-to-bottom & auto-dismiss unread pill when user reaches bottom
         if (chatScrollRect != null)
         {
+            if (isSmoothScrollingToBottom && UnityEngine.InputSystem.Mouse.current?.scroll.ReadValue().y > 0)
+                isSmoothScrollingToBottom = false;
             if (isSmoothScrollingToBottom)
             {
                 float next = Mathf.Lerp(chatScrollRect.verticalNormalizedPosition, 0f, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
@@ -469,6 +605,139 @@ public class SessionHUDView : MonoBehaviour
 
         UpdateHeaderTypingVisual(Time.unscaledDeltaTime);
         UpdateContextClueFeedbackAnimations(Time.unscaledDeltaTime);
+    }
+
+    private float turnPulse, handOpacity = 1, handTarget = 1;
+    private int lastTurn = -1;
+    private Color? turnColor;
+    private CanvasGroup handFade, planFade, draftFade, skipFade, feeFade;
+    private Image sendIcon;
+    internal void ShowTruthLine(string line) => draftQueueBar?.ShowTruth(line);
+
+    public void SetReducedMotion(bool enabled)
+    {
+        BattleCardMotion.SetReduced(enabled);
+        ShowHudToast(enabled ? "低动效已开启 · F6 切换" : "标准动效已开启 · F6 切换");
+    }
+    private readonly List<CanvasGroup> exitGroups = new List<CanvasGroup>();
+    private static CanvasGroup Group(Transform target)
+    {
+        if (!target.TryGetComponent<CanvasGroup>(out var group)) group = target.gameObject.AddComponent<CanvasGroup>();
+        return group;
+    }
+
+    internal void SetTruthMode(bool ready)
+    {
+        if (!handContainer || !planBar || !draftQueueBar) return;
+        if (!handFade)
+        {
+            handFade = Group(handContainer);
+            planFade = Group(planBar);
+            draftFade = Group(draftQueueBar.transform);
+            if (endTurnButton) skipFade = Group(endTurnButton.transform);
+            if (tokenMeterView) feeFade = Group(tokenMeterView.transform);
+            if (sendLabel && sendLabel.transform.parent.childCount == 2)
+                sendIcon = sendLabel.transform.parent.GetChild(0).GetComponent<Image>();
+        }
+        if (sendIcon) sendIcon.gameObject.SetActive(!ready);
+        handTarget = ready ? .18f : 1;
+        handFade.blocksRaycasts = planFade.blocksRaycasts = draftFade.blocksRaycasts = !ready;
+        draftFade.alpha = 1;
+    }
+
+    private void ResetPresentation()
+    {
+        pendingPreview = null;
+        foreach (var group in exitGroups) if (group) group.alpha = 1;
+        exitGroups.Clear();
+        SetTruthMode(false);
+        handOpacity = 1;
+        if (handFade) handFade.alpha = planFade.alpha = draftFade.alpha = 1;
+        if (skipFade) skipFade.alpha = 1;
+        if (feeFade) feeFade.alpha = 1;
+        if (contextTurnText && turnColor.HasValue) contextTurnText.color = turnColor.Value;
+        turnPulse = 0;
+        if (cardSource) cardSource.Stop();
+    }
+
+    private void UpdatePresentation()
+    {
+        if (CardMotion?.Editing != true && CardMotion?.Busy != true)
+        {
+            var preview = pendingPreview;
+            pendingPreview = null;
+            preview?.Invoke();
+            pendingFocus?.Invoke();
+        }
+        if (handFade && exitGroups.Count == 0 && handOpacity != handTarget)
+        {
+            handOpacity = Mathf.MoveTowards(handOpacity, handTarget, Time.unscaledDeltaTime*5);
+            handFade.alpha = planFade.alpha = handOpacity;
+            if (skipFade) skipFade.alpha = handOpacity;
+            if (feeFade) feeFade.alpha = handOpacity;
+        }
+        if (turnPulse > 0 && contextTurnText)
+        {
+            turnColor ??= contextTurnText.color;
+            turnPulse = Mathf.Max(0,turnPulse-Time.unscaledDeltaTime);
+            contextTurnText.color = Color.Lerp(turnColor.Value, new Color32(201,122,53,255), Mathf.Sin(turnPulse*2*Mathf.PI));
+        }
+    }
+
+    internal IEnumerator FadeBattleControls()
+    {
+        foreach (var root in battleOnlyRoots)
+            if (root && root.activeInHierarchy) exitGroups.Add(Group(root.transform));
+        if (draftQueueBar) exitGroups.Add(Group(draftQueueBar.transform));
+        if (planBar) exitGroups.Add(Group(planBar));
+        float[] start = exitGroups.ConvertAll(group => group.alpha).ToArray();
+        float seconds = BattleCardMotion.Reduced ? .06f : .16f;
+        for (float t = 0; t < seconds; t += Time.unscaledDeltaTime)
+        {
+            for (int i=0; i<exitGroups.Count; ++i)
+                exitGroups[i].alpha = start[i]*(1-Mathf.SmoothStep(0,1,t/seconds));
+            yield return null;
+        }
+        foreach (var group in exitGroups) group.alpha = 0;
+    }
+
+    internal IEnumerator PauseBeforeFailure()
+    {
+        SetPartnerTyping(false);
+        if (intentTitleText) intentTitleText.text = "会话已暂停";
+        if (intentDescText) intentDescText.text = string.Empty;
+        yield return new WaitForSecondsRealtime(.28f);
+    }
+
+    // 三个短促的机械触点声，按需生成并复用，不占用对白音轨。
+    private AudioSource cardSource;
+    private readonly AudioClip[] cardClips = new AudioClip[3];
+    internal void PlayCardSound(int index)
+    {
+        if (!isActiveAndEnabled || AudioListener.pause) return;
+        if (!cardSource)
+        {
+            cardSource = gameObject.AddComponent<AudioSource>();
+            cardSource.playOnAwake = false;
+            cardSource.spatialBlend = 0;
+        }
+        if (!cardClips[index])
+        {
+            const int rate = 24000;
+            float[] pcm = new float[index == 0 ? 840 : 1680];
+            float hz = index == 0 ? 680 : index == 1 ? 940 : 390;
+            var noise = new System.Random(17);
+            for (int i=0; i<pcm.Length; ++i)
+            {
+                float t = (float)i/rate;
+                float envelope = Mathf.Min(1,t*900)*Mathf.Exp(-t*(index == 0 ? 180 : 98));
+                pcm[i] = envelope*(.45f*Mathf.Sin(2*Mathf.PI*hz*t) + .28f*((float)noise.NextDouble()-.5f));
+            }
+            var clip = AudioClip.Create("CardTick"+index, pcm.Length, 1, rate, false);
+            clip.SetData(pcm, 0);
+            cardClips[index] = clip;
+        }
+        cardSource.PlayOneShot(cardClips[index], .16f);
     }
 
     private void UpdateHeaderTypingVisual(float dt)
@@ -493,7 +762,7 @@ public class SessionHUDView : MonoBehaviour
             }
 
             float pulse = Mathf.Lerp(0.76f, 1.0f, 0.5f + 0.5f * Mathf.Sin(headerTypingAnimTime * 4.0f));
-            Color c = TypingStatusBlue;
+            Color c = TypingStatusColor;
             c.a = Mathf.Lerp(0.32f, 1f, transT) * pulse;
             phaseStatusText.color = c;
         }
@@ -512,9 +781,7 @@ public class SessionHUDView : MonoBehaviour
         if (barrierBarFillImage != null && (!Application.isPlaying || !hasInitializedBars))
         {
             barrierBarFillImage.fillAmount = ratio;
-            Color warmRose = new Color(0.941f, 0.369f, 0.533f, 1f);
-            Color iceBlue = new Color(0.243f, 0.584f, 0.941f, 1f);
-            barrierBarFillImage.color = Color.Lerp(warmRose, iceBlue, ratio);
+            barrierBarFillImage.color = BarrierTint(ratio);
         }
         if (barrierValueText != null)
         {
@@ -578,16 +845,49 @@ public class SessionHUDView : MonoBehaviour
             tokenMeterView.Refresh(currentTokens, maxTokens);
             tokenMeterView.SetPreviewSpend(0);
         }
+        RefreshPileCounts(drawCount, discardCount, exhaustCount);
+        if (endTurnButton != null) endTurnButton.interactable = canEndTurn;
+    }
+
+    internal void RefreshPileCounts(int drawCount, int discardCount, int exhaustCount)
+    {
         if (drawPileButtonText != null) drawPileButtonText.text = $"待抽池 ({drawCount})";
         if (discardPileButtonText != null) discardPileButtonText.text = $"弃置池 ({discardCount})";
         if (exhaustPileButtonText != null) exhaustPileButtonText.text = $"已消耗 ({exhaustCount})";
-        if (endTurnButton != null) endTurnButton.interactable = canEndTurn;
     }
 
     public void PreviewTokenCost(int cost)
     {
         if (tokenMeterView != null)
             tokenMeterView.SetPreviewSpend(cost);
+    }
+
+    private MessagePileKind openPile;
+    internal void OpenPile(MessagePileKind kind, SessionContext ctx, CardTransfers snapshot)
+    {
+        openPile = kind;
+        if (snapshot != null && snapshot.Matches(ctx)) RefreshOpenPile(snapshot);
+        else DisplayPile(ctx.DrawPile, ctx.DiscardPile, ctx.ExhaustPile);
+    }
+
+    internal void RefreshOpenPile(CardTransfers snapshot) =>
+        DisplayPile(snapshot.Draw, snapshot.Discard, snapshot.Exhaust);
+
+    private void DisplayPile(IReadOnlyList<MessageInstance> draw, IReadOnlyList<MessageInstance> discard,
+        IReadOnlyList<MessageInstance> spent)
+    {
+        switch (openPile)
+        {
+            case MessagePileKind.Draw:
+                ShowPilePopup($"待抽候选池（{draw.Count} 条）", "按分类展示，不显示抽取顺序 · Esc 关闭", draw, true);
+                break;
+            case MessagePileKind.Discard:
+                ShowPilePopup($"上下文弃置池（{discard.Count} 条）", "待抽池耗尽且仍需补牌时洗回 · Esc 关闭", discard, false);
+                break;
+            case MessagePileKind.Exhaust:
+                ShowPilePopup($"已消耗移出本局（{spent.Count} 条）", "这些消息本场不会再回到候选池 · Esc 关闭", spent, false);
+                break;
+        }
     }
 
     public void ShowPilePopup(string title, string subtitle, IReadOnlyList<MessageInstance> items, bool hideTrueOrder)
@@ -659,11 +959,12 @@ public class SessionHUDView : MonoBehaviour
     }
 
     public void ShowPlan(string title, string detail, string send, string[] labels,
-        bool[] available, int selected, IReadOnlyList<int> marked, int? consume, bool canSkip)
+        bool[] available, int selected, IReadOnlyList<int> drops, IReadOnlyList<int> materials, int? consume, bool canSkip)
     {
         intentTitleText.text = title;
         intentDescText.text = detail;
         if (sendLabel != null) sendLabel.text = send;
+        if (sendIcon) sendIcon.gameObject.SetActive(send.Length <= 2 && handTarget == 1);
         endTurnButton.interactable = canSkip;
         for (int i = 0; i < planButtons.Length; i++)
         {
@@ -672,16 +973,18 @@ public class SessionHUDView : MonoBehaviour
             label.text = labels[i];
             btn.interactable = available[i];
             bool active = i == selected;
-            btn.image.color = active ? new Color(0.28f,0.32f,0.86f) : new Color(0.90f,0.93f,1f);
-            label.color = active ? Color.white : available[i] ? new Color(0.18f,0.24f,0.52f) : new Color(0.5f,0.55f,0.62f);
+            btn.image.color = active ? new Color32(51, 77, 69, 255) : new Color32(229, 236, 225, 255);
+            label.color = active ? new Color32(255, 255, 255, 255) : available[i] ? new Color32(48, 74, 62, 255) : new Color32(100, 111, 103, 255);
         }
-        foreach (int idx in marked)
-            if (idx < handPool.ActiveCount) handPool.Items[idx].SetSelected(true);
+        foreach (int idx in drops)
+            if (idx < handPool.ActiveCount) handPool.Items[idx].MarkPlan("待弃");
+        foreach (int idx in materials)
+            if (idx < handPool.ActiveCount) handPool.Items[idx].MarkPlan("〔 融合 〕");
         if (consume.HasValue && consume.Value < handPool.ActiveCount)
-            handPool.Items[consume.Value].SetSelected(true);
+            handPool.Items[consume.Value].MarkPlan("移出本场");
     }
 
-    public void RefreshHand(SessionContext ctx, DraftQueuePreview queue)
+    public void RefreshHand(SessionContext ctx, DraftQueuePreview queue, bool isInteractable = true)
     {
         if (handPool == null || !handPool.IsValid) return;
         int used = 0;
@@ -694,14 +997,69 @@ public class SessionHUDView : MonoBehaviour
             var card = new HandCardPreview(ctx, queue, i);
             item.Bind(i, instance, card.Fit, card.CanAfford, card.Distance, ctx.MaxDistance, card.Barrier,
                 card.Order, allowQueueEvenIfTightTokens: true, dynamicContext: card.Effects);
+            if (!isInteractable) item.SetInputLocked(true);
         }
         handPool.ReleaseRest(used);
+        var opening = ctx.TakeOpeningTransfers();
+        if (opening != null && used > 0 && Application.isPlaying && isActiveAndEnabled)
+        {
+            handOpacity = BattleCardMotion.Reduced ? 1 : 0;
+            CardMotion?.Deal(opening);
+        }
+    }
+
+    private Action pendingPreview;
+    internal void PreviewPlanLanding(SessionContext ctx, int cost, int? preview)
+    {
+        void Apply()
+        {
+            PreviewTokenCost(cost);
+            RefreshDistanceTrack(ctx.CurrentDistance, ctx.MaxDistance, ctx.ZeroDistanceUnlocked, ctx.CurrentIntent, preview);
+        }
+        pendingPreview = null;
+        if (CardMotion?.Editing == true) pendingPreview = Apply;
+        else Apply();
+    }
+
+    internal void ShowRemainingCost(int tokens, int max)
+    {
+        PreviewTokenCost(0);
+        tokenMeterView?.Refresh(tokens, max);
+        if (intentTitleText) intentTitleText.text = $"本轮余费 {tokens} / {max}";
+    }
+
+    internal void ShowReceipt(SessionContext ctx, int barrier, int distance, int tokens,
+        PartnerIntentSO intent, int fit, bool unlocked)
+    {
+        RefreshBarrierAndIntent(barrier, ctx.MaxBarrier, intent, ctx.MaxDistance);
+        RefreshDistanceTrack(distance, ctx.MaxDistance, barrier == 0, intent, null);
+        distanceTrackView?.React(fit, unlocked);
+        ShowRemainingCost(tokens, ctx.MaxTokens);
+        if (intentDescText) intentDescText.text = unlocked ? "心防已融 · 零距离开放" : $"已读 · 距离 {distance}";
+    }
+
+    internal void BeginDraftSend(CardTransfers snapshot)
+    {
+        pendingPreview = null;
+        PreviewTokenCost(0);
+        if (endTurnButton) endTurnButton.interactable = false;
+        foreach (var button in planButtons) if (button) button.interactable = false;
+        RefreshDistanceTrack(snapshot.Distance, snapshot.MaxDistance, snapshot.Barrier == 0, snapshot.Intent, null);
+        if (intentTitleText) intentTitleText.text = "本轮结算中";
+        if (intentDescText) intentDescText.text = string.Empty;
+        if (sendButton != null) sendButton.interactable = false;
+        if (draftQueueBar != null) draftQueueBar.BeginSending();
     }
 
     public void RefreshDraftQueue(DraftQueuePreview preview, bool isInteractable, bool canCommitNow)
     {
         if (draftQueueBar != null)
-            draftQueueBar.Refresh(preview, isInteractable);
+        {
+            if (CardMotion != null && planBar != null && planBar.gameObject.activeInHierarchy)
+                CardMotion.RefreshDraft(draftQueueBar, preview, isInteractable);
+            else
+                draftQueueBar.Refresh(preview, isInteractable);
+        }
 
         if (sendButton != null)
             sendButton.interactable = isInteractable && canCommitNow;
@@ -733,8 +1091,10 @@ public class SessionHUDView : MonoBehaviour
     }
 
     /// <summary>切换会话时一次性载入该会话的完整历史聊天记录（对象池复用）</summary>
-    public void LoadChatHistory(IReadOnlyList<ChatLogEntry> entries)
+    public void LoadChatHistory(IReadOnlyList<ChatLogEntry> entries, bool preserveScroll = false)
     {
+        bool keep = preserveScroll && !isSmoothScrollingToBottom && IsUserScrolledUp();
+        float offset = keep ? chatScrollRect.content.anchoredPosition.y : 0;
         ClearChat();
         if (chatPool == null || !chatPool.IsValid || entries == null) return;
 
@@ -747,7 +1107,13 @@ public class SessionHUDView : MonoBehaviour
                 lastAgentBubble = bubble;
         }
 
-        ScrollChatToBottomImmediate();
+        if (keep)
+        {
+            Canvas.ForceUpdateCanvases();
+            var content = chatScrollRect.content;
+            content.anchoredPosition = new Vector2(content.anchoredPosition.x, offset);
+        }
+        else ScrollChatToBottomImmediate();
     }
 
     public void PushChatMessage(
@@ -759,10 +1125,10 @@ public class SessionHUDView : MonoBehaviour
     {
         if (chatPool == null || !chatPool.IsValid) return;
 
-        bool wasScrolledUp = IsUserScrolledUp();
+        bool wasScrolledUp = !isSmoothScrollingToBottom && IsUserScrolledUp();
         ChatBubbleView bubble = chatPool.AcquireNext();
         bubble.Bind(role, senderName, content, deliveryState);
-        if (playPopIn) bubble.PlayPopIn();
+        if (playPopIn && !BattleCardMotion.Reduced) bubble.PlayPopIn();
 
         if (role == ChatSenderRole.Agent)
             lastAgentBubble = bubble;
@@ -770,8 +1136,9 @@ public class SessionHUDView : MonoBehaviour
         if (typingIndicatorInstance != null && typingIndicatorInstance.IsShowing)
             typingIndicatorInstance.transform.SetAsLastSibling();
 
-        if (wasScrolledUp && role == ChatSenderRole.Partner)
+        if (wasScrolledUp)
         {
+            if (role == ChatSenderRole.System) return;
             unseenMessageCountWhileScrolledUp++;
             ShowNewMessagePill(unseenMessageCountWhileScrolledUp);
         }
@@ -830,7 +1197,7 @@ public class SessionHUDView : MonoBehaviour
                 }
                 int dotIdx = Mathf.Clamp(lastTypingDotCount, 0, HeaderTypingDotFrames.Length - 1);
                 phaseStatusText.text = HeaderTypingDotFrames[dotIdx];
-                Color c = TypingStatusBlue;
+                Color c = TypingStatusColor;
                 if (stateChanged) c.a = 0.32f;
                 phaseStatusText.color = c;
             }
@@ -894,7 +1261,8 @@ public class SessionHUDView : MonoBehaviour
     private void RequestSmoothScrollToBottom()
     {
         Canvas.ForceUpdateCanvases();
-        isSmoothScrollingToBottom = true;
+        if (BattleCardMotion.Reduced) ScrollChatToBottomImmediate();
+        else isSmoothScrollingToBottom = true;
     }
 
     private void ScrollChatToBottomImmediate()
@@ -1115,6 +1483,9 @@ public class SessionHUDView : MonoBehaviour
             CreatePlanBar();
             agentBuffBar = Instantiate(ui.agentBuffs, toolbar);
             agentBuffBar.Initialize(battleUISkin, statusBuffTooltip);
+            var buffRect = (RectTransform)agentBuffBar.transform;
+            buffRect.anchoredPosition = new Vector2(236f, 0f);
+            buffRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 248f);
         }
     }
 
@@ -1135,11 +1506,12 @@ public class SessionHUDView : MonoBehaviour
             rightPileButtonsRect.anchoredPosition = isBattle ? new Vector2(-24f, 69f) : new Vector2(-24f, 18f);
 
         // ComposerToolbarSlot 水平防拥挤分配：
-        // Battle: LeftTools(20..186) | AgentBuffBar(196..484) | CenterStatusPills(494..1090) | RightActions(1108..1368)
+        // Five 38px tools + four 4px gaps. Keep 10px before and after the buff area.
+        // Battle: LeftTools(20..226) | AgentBuffBar(236..484) | CenterStatusPills(494..1090) | RightActions(1108..1368)
         if (leftToolsGroupRect != null)
         {
             leftToolsGroupRect.anchoredPosition = isBattle ? new Vector2(20f, 0f) : new Vector2(24f, 0f);
-            leftToolsGroupRect.sizeDelta = isBattle ? new Vector2(166f, 40f) : new Vector2(240f, 40f);
+            leftToolsGroupRect.sizeDelta = isBattle ? new Vector2(206f, 40f) : new Vector2(240f, 40f);
         }
         if (leftToolsGroupHlg != null)
             leftToolsGroupHlg.spacing = isBattle ? 4f : 12f;
@@ -1189,8 +1561,8 @@ public class SessionHUDView : MonoBehaviour
         }
         else
         {
-            contextClueHeaderBg.color = new Color(0.941f, 0.957f, 0.976f, 1f);
-            contextClueHeaderText.color = new Color(0.396f, 0.447f, 0.525f, 1f);
+            contextClueHeaderBg.color = new Color32(234, 238, 228, 255);
+            contextClueHeaderText.color = new Color32(76, 99, 86, 255);
             contextClueHeaderText.text = "上下文 0";
         }
     }

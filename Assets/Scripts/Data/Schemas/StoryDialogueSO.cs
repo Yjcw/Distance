@@ -16,6 +16,7 @@ public class StoryReplyOption
     [TextArea(1, 2)] public string replyText;
     [Tooltip("发送后跳转的下一剧情节点 ID（留空则结束当前轻互动分支）")]
     public string nextNodeId;
+    public string requiresKey;
     [Tooltip("发送此回复时广播给章节导演的标记（如 briefing_done，留空则不广播）")]
     public string emitFlag;
     [Tooltip("若配置了关卡资产，发送此回复后当前会话原地展开心防与轨道，直接进入对战模式")]
@@ -49,6 +50,9 @@ public class StoryDialogueSO : ScriptableObject
 {
     [Header("基础展示信息")]
     public string storyId = "story_01";
+    public string agentName;
+    [Tooltip("切换到无回复选项的剧情时，未打开的窗口也会继续收信。")]
+    public bool playInBackground;
     public string defaultContactName = "新联系人";
     public Sprite defaultContactAvatar;
     public string entryNodeId = "start";

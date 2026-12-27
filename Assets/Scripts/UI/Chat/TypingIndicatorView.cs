@@ -27,10 +27,10 @@ public class TypingIndicatorView : MonoBehaviour
     private float fadeElapsed;
     private bool isSoftPaused;
     private float startAlpha;
-    private float startScale = 1f;
 
-    private static readonly Color DotBaseColor = new Color(0.455f, 0.518f, 0.616f, 1f);
-    private static readonly Color SenderColor = new Color(0.420f, 0.463f, 0.537f, 1f);
+
+    private static readonly Color DotBaseColor = new Color32(93, 126, 111, 255);
+    private static readonly Color SenderColor = new Color32(88, 104, 95, 255);
 
     public bool IsShowing => gameObject.activeSelf;
 
@@ -59,12 +59,12 @@ public class TypingIndicatorView : MonoBehaviour
         animTime = 0f;
         fadeElapsed = 0f;
         startAlpha = (wasActive && canvasGroup != null) ? canvasGroup.alpha : 0f;
-        startScale = wasActive ? transform.localScale.x : 0.95f;
+
 
         if (!wasActive)
         {
             if (canvasGroup != null) canvasGroup.alpha = 0f;
-            transform.localScale = new Vector3(0.95f, 0.95f, 1f);
+            transform.localScale = Vector3.one;
             gameObject.SetActive(true);
         }
 
@@ -92,7 +92,7 @@ public class TypingIndicatorView : MonoBehaviour
         isSoftPaused = true;
         fadeElapsed = 0f;
         startAlpha = canvasGroup != null ? canvasGroup.alpha : 1f;
-        startScale = transform.localScale.x;
+
     }
 
     public void Hide()
@@ -117,8 +117,7 @@ public class TypingIndicatorView : MonoBehaviour
                 fadeElapsed = Mathf.Min(fadeInDuration, fadeElapsed + dt);
                 float t = fadeInDuration > 0.001f ? Mathf.SmoothStep(0f, 1f, fadeElapsed / fadeInDuration) : 1f;
                 if (canvasGroup != null) canvasGroup.alpha = Mathf.Lerp(startAlpha, 1f, t);
-                float s = Mathf.Lerp(startScale, 1f, t);
-                transform.localScale = new Vector3(s, s, 1f);
+
             }
 
             UpdateDots(animTime, 1f);
@@ -130,8 +129,7 @@ public class TypingIndicatorView : MonoBehaviour
                 fadeElapsed = Mathf.Min(fadeOutDuration, fadeElapsed + dt);
                 float t = fadeOutDuration > 0.001f ? Mathf.SmoothStep(0f, 1f, fadeElapsed / fadeOutDuration) : 1f;
                 if (canvasGroup != null) canvasGroup.alpha = Mathf.Lerp(startAlpha, 0f, t);
-                float s = Mathf.Lerp(startScale, 0.96f, t);
-                transform.localScale = new Vector3(s, s, 1f);
+
                 animTime += dt * (1f - t);
                 UpdateDots(animTime, 1f - t);
             }
@@ -156,7 +154,7 @@ public class TypingIndicatorView : MonoBehaviour
             if (dots[i] != null)
             {
                 Vector2 pos = dots[i].anchoredPosition;
-                pos.y = easedLift * bounceHeight;
+                pos.y = Mathf.Round(easedLift * bounceHeight);
                 dots[i].anchoredPosition = pos;
                 float s = Mathf.Lerp(0.88f, 1.12f, easedLift);
                 dots[i].localScale = new Vector3(s, s, 1f);

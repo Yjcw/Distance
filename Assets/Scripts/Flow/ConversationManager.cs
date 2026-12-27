@@ -85,7 +85,8 @@ public sealed class ConversationManager
                     out emittedExitFlag,
                     markUnread: entry.markUnreadOnAppear,
                     clearHistory: true,
-                    openingOverride: entry.openingMessageOverride);
+                    openingOverride: entry.openingMessageOverride,
+                    deferOpeningLines: true);
                 break;
 
             case ConversationMode.Battle:
@@ -93,7 +94,8 @@ public sealed class ConversationManager
                     entry.battleCase,
                     incomingOpeningOverride: entry.openingMessageOverride,
                     markOpeningAsUnread: entry.markUnreadOnAppear,
-                    clearHistory: true);
+                    clearHistory: true,
+                    deferOpeningLines: true);
                 break;
         }
 
@@ -117,17 +119,28 @@ public sealed class ConversationManager
         ConversationRecord existing = Find(id);
         if (existing != null)
         {
-            string msg = !string.IsNullOrWhiteSpace(customOpening)
-                ? customOpening
-                : (!string.IsNullOrWhiteSpace(caseAsset.openingPartnerMessage)
-                    ? caseAsset.openingPartnerMessage
-                    : "刚刚发来一条新消息。");
-            PushIncomingMessage(id, existing.DisplayName, msg, out _);
+            if (!string.IsNullOrWhiteSpace(customOpening))
+            {
+                PushIncomingMessage(id, existing.DisplayName, customOpening, out _);
+            }
+            else
+            {
+                string[] openingLines = caseAsset.GetOpeningPartnerLines();
+                if (openingLines != null && openingLines.Length > 0)
+                {
+                    for (int i = 0; i < openingLines.Length; i++)
+                        PushIncomingMessage(id, existing.DisplayName, openingLines[i], out _);
+                }
+                else
+                {
+                    PushIncomingMessage(id, existing.DisplayName, "刚刚发来一条新消息。", out _);
+                }
+            }
             return existing;
         }
 
         ConversationRecord created = new ConversationRecord(caseAsset, id);
-        created.EnterBattleMode(caseAsset, customOpening, markOpeningAsUnread: markUnread, clearHistory: true);
+        created.EnterBattleMode(caseAsset, customOpening, markOpeningAsUnread: markUnread, clearHistory: true, deferOpeningLines: true);
         conversations.Insert(0, created);
         isNewConversation = true;
         return created;
@@ -174,10 +187,10 @@ public sealed class ConversationManager
                 rec.EnterReadOnlyMode(readOnlyHint, optionalMessage, markUnread: !isOpen, clearHistory: false);
                 break;
             case ConversationMode.StoryChat:
-                emittedEnterFlag = rec.EnterStoryMode(storyDialogue, out emittedExitFlag, markUnread: !isOpen, clearHistory: false, openingOverride: optionalMessage);
+                emittedEnterFlag = rec.EnterStoryMode(storyDialogue, out emittedExitFlag, markUnread: !isOpen, clearHistory: false, openingOverride: optionalMessage, deferOpeningLines: true);
                 break;
             case ConversationMode.Battle:
-                rec.EnterBattleMode(battleCase, incomingOpeningOverride: optionalMessage, markOpeningAsUnread: !isOpen, clearHistory: false);
+                rec.EnterBattleMode(battleCase, incomingOpeningOverride: optionalMessage, markOpeningAsUnread: !isOpen, clearHistory: false, deferOpeningLines: true);
                 break;
         }
 

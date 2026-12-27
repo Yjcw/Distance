@@ -72,7 +72,7 @@ public class DistanceSlotView : MonoBehaviour
 
         if (previewPinRect != null)
         {
-            previewPinRect.gameObject.SetActive(isPreviewTarget);
+            previewPinRect.gameObject.SetActive(false);
             previewPinRect.anchoredPosition = basePreviewPinPos;
         }
 
@@ -153,12 +153,50 @@ public class DistanceSlotView : MonoBehaviour
         ApplyBadge(label, pillBg, pillFg);
     }
 
+    private CanvasGroup fadingLock;
+    private float unlockTime = -1, pulseTime = -1;
+    internal void Pulse() => pulseTime = Time.unscaledTime;
+    internal void FadeLock()
+    {
+        if (!lockIconRoot || BattleCardMotion.Reduced) return;
+        if (!lockIconRoot.TryGetComponent(out fadingLock)) fadingLock = lockIconRoot.AddComponent<CanvasGroup>();
+        lockIconRoot.SetActive(true);
+        unlockTime = Time.unscaledTime;
+    }
+
+    internal void ResetPlayback()
+    {
+        if (fadingLock != null) fadingLock.alpha = 1;
+        unlockTime = pulseTime = -1;
+    }
+
     private void Update()
     {
         if (!Application.isPlaying) return;
 
         float t = Time.unscaledTime;
 
+        if (unlockTime >= 0)
+        {
+            fadingLock.alpha = 1 - Mathf.Clamp01((t-unlockTime)/.22f);
+            if (fadingLock.alpha <= 0)
+            {
+                lockIconRoot.SetActive(false);
+                fadingLock.alpha = 1;
+                unlockTime = -1;
+            }
+        }
+        if (pulseTime >= 0 && t-pulseTime < .28f && backgroundImage != null)
+        {
+            backgroundImage.color = Color.Lerp(Color.white, new Color32(255,202,106,255),
+                Mathf.Sin(Mathf.PI*(t-pulseTime)/.28f));
+            return;
+        }
+        if (BattleCardMotion.Reduced)
+        {
+            if (backgroundImage != null) backgroundImage.color = Color.white;
+            return;
+        }
         if (animPreview)
         {
             if (previewRingImage != null && previewRingImage.gameObject.activeSelf)

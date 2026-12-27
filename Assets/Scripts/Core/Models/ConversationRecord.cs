@@ -68,6 +68,55 @@ public sealed class ConversationRecord
     public Sprite CustomAvatar { get; private set; }
     public bool HasOpenedOnce { get; set; }
     public bool BattleCompletionAcknowledged { get; set; }
+    private string[] pendingOpeningLines;
+    private string[] pendingStoryLines;
+    private string pendingStoryEnterFlag;
+    private string pendingStoryTerminalExitFlag;
+    private bool pendingStoryBecomesReadOnly;
+    private string pendingStoryReadOnlyHint;
+    private readonly HashSet<int> triggeredBattleScripts = new HashSet<int>();
+    public bool HasPendingOpeningLines => pendingOpeningLines != null && pendingOpeningLines.Length > 0;
+    public bool HasPendingStoryLines => pendingStoryLines != null && pendingStoryLines.Length > 0;
+
+    public bool CanDeliverInBackground => HasPendingStoryLines && pendingStoryBecomesReadOnly &&
+        StoryConfig != null && StoryConfig.playInBackground;
+
+    public bool HasTriggeredBattleScript(int ruleIndex) => triggeredBattleScripts.Contains(ruleIndex);
+    public void MarkBattleScriptTriggered(int ruleIndex) => triggeredBattleScripts.Add(ruleIndex);
+
+    public string[] ConsumePendingOpeningLines()
+    {
+        string[] lines = pendingOpeningLines;
+        pendingOpeningLines = null;
+        return lines;
+    }
+
+    public string[] ConsumePendingStoryOpening(
+        out string enterFlag,
+        out string terminalExitFlag,
+        out bool becomesReadOnly,
+        out string readOnlyHint)
+    {
+        string[] lines = pendingStoryLines;
+        enterFlag = pendingStoryEnterFlag;
+        terminalExitFlag = pendingStoryTerminalExitFlag;
+        becomesReadOnly = pendingStoryBecomesReadOnly;
+        readOnlyHint = pendingStoryReadOnlyHint;
+
+        pendingStoryLines = null;
+        pendingStoryEnterFlag = null;
+        pendingStoryTerminalExitFlag = null;
+        pendingStoryBecomesReadOnly = false;
+        pendingStoryReadOnlyHint = null;
+        return lines;
+    }
+
+    public void FinalizePendingStoryReadOnly(string hint)
+    {
+        Mode = ConversationMode.ReadOnly;
+        if (!string.IsNullOrWhiteSpace(hint))
+            ReadOnlyHint = hint;
+    }
     public string AppliedClueSignature { get; private set; } = string.Empty;
     public IReadOnlyList<ContextClueEntry> AppliedBattleClues => appliedBattleClues;
     private readonly List<ContextClueEntry> appliedBattleClues = new List<ContextClueEntry>();
@@ -112,6 +161,11 @@ public sealed class ConversationRecord
             return null;
         }
     }
+
+    public string AgentName => !string.IsNullOrWhiteSpace(StoryConfig?.agentName) ? StoryConfig.agentName : "AGENT";
+
+    public List<StoryReplyOption> VisibleReplies =>
+        CurrentStoryNode?.replyOptions?.FindAll(option => option != null && StoryProgress.Allows(option.requiresKey));
 
     public StoryDialogueNode CurrentStoryNode =>
         Mode == ConversationMode.StoryChat && StoryConfig != null
@@ -173,15 +227,21 @@ public sealed class ConversationRecord
     }
 
     /// <summary>初始化或原地切入轻互动剧情聊天模式（返回进入首节点时触发的标记，若有）</summary>
-    public string EnterStoryMode(StoryDialogueSO story, bool markUnread = false, bool clearHistory = false, string openingOverride = null)
+    public string EnterStoryMode(StoryDialogueSO story, bool markUnread = false, bool clearHistory = false, string openingOverride = null, bool deferOpeningLines = false)
     {
-        return EnterStoryMode(story, out _, markUnread, clearHistory, openingOverride);
+        return EnterStoryMode(story, out _, markUnread, clearHistory, openingOverride, deferOpeningLines);
     }
 
     /// <summary>初始化或原地切入轻互动剧情聊天模式（若首节点无回复选项，同时输出其 onExitFlag）</summary>
-    public string EnterStoryMode(StoryDialogueSO story, out string terminalExitFlag, bool markUnread = false, bool clearHistory = false, string openingOverride = null)
+    public string EnterStoryMode(StoryDialogueSO story, out string terminalExitFlag, bool markUnread = false, bool clearHistory = false, string openingOverride = null, bool deferOpeningLines = false)
     {
         terminalExitFlag = null;
+        pendingStoryLines = null;
+        pendingStoryEnterFlag = null;
+        pendingStoryTerminalExitFlag = null;
+        pendingStoryBecomesReadOnly = false;
+        pendingStoryReadOnlyHint = null;
+
         if (clearHistory)
         {
             chatHistory.Clear();
@@ -194,12 +254,44 @@ public sealed class ConversationRecord
         Mode = ConversationMode.StoryChat;
         CurrentStoryNodeId = StoryConfig != null ? StoryConfig.entryNodeId : null;
 
+        StoryDialogueNode entry = CurrentStoryNode;
+        if (deferOpeningLines)
+        {
+            List<string> lines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(openingOverride))
+            {
+                lines.Add(openingOverride);
+            }
+            else if (entry != null && entry.partnerLines != null)
+            {
+                for (int i = 0; i < entry.partnerLines.Length; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(entry.partnerLines[i]))
+                        lines.Add(entry.partnerLines[i]);
+                }
+            }
+
+            if (lines.Count > 0)
+            {
+                pendingStoryLines = lines.ToArray();
+                pendingStoryEnterFlag = entry?.onEnterFlag;
+                bool noOptions = entry != null && (entry.replyOptions == null || entry.replyOptions.Count == 0);
+                pendingStoryBecomesReadOnly = noOptions;
+                pendingStoryReadOnlyHint = noOptions ? entry.readOnlyHintWhenNoOptions : null;
+                pendingStoryTerminalExitFlag = noOptions ? entry.onExitFlag : null;
+
+                LastPreviewText = ExternalLinkRegistry.FormatPreviewText(lines[0]);
+                if (markUnread && !CanDeliverInBackground)
+                    UnreadCount = Mathf.Max(1, UnreadCount + 1);
+                return null;
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(openingOverride))
         {
             AppendChat(ChatSenderRole.Partner, DisplayName, openingOverride, isCurrentlyOpen: !markUnread);
         }
 
-        StoryDialogueNode entry = CurrentStoryNode;
         if (entry != null)
         {
             if (string.IsNullOrWhiteSpace(openingOverride))
@@ -271,7 +363,8 @@ public sealed class ConversationRecord
         SessionCaseSO battleCase,
         string incomingOpeningOverride = null,
         bool markOpeningAsUnread = false,
-        bool clearHistory = false)
+        bool clearHistory = false,
+        bool deferOpeningLines = false)
     {
         if (battleCase != null)
             CaseConfig = battleCase;
@@ -288,6 +381,8 @@ public sealed class ConversationRecord
 
         Mode = ConversationMode.Battle;
         BattleCompletionAcknowledged = false;
+        pendingOpeningLines = null;
+        triggeredBattleScripts.Clear();
         appliedBattleClues.Clear();
         SessionContextModifier modifier = ContextClueManager.BuildModifierForCase(CaseConfig, out List<ContextClueEntry> mountedClues);
         if (mountedClues != null && mountedClues.Count > 0)
@@ -346,16 +441,32 @@ public sealed class ConversationRecord
             "",
             $"—— 进入心距深度沟通 · 第 {StateMachine.Context.CurrentContextTurn} 轮上下文（轨道 0~{StateMachine.Context.MaxDistance}）——"));
 
-        string opening = !string.IsNullOrWhiteSpace(incomingOpeningOverride)
-            ? incomingOpeningOverride
-            : (clearHistory ? CaseConfig.openingPartnerMessage : null);
+        string[] openingLines = !string.IsNullOrWhiteSpace(incomingOpeningOverride)
+            ? new[] { incomingOpeningOverride }
+            : CaseConfig.GetOpeningPartnerLines();
 
-        if (!string.IsNullOrWhiteSpace(opening))
+        if (openingLines != null && openingLines.Length > 0)
         {
-            chatHistory.Add(new ChatLogEntry(ChatSenderRole.Partner, DisplayName, opening));
-            LastPreviewText = opening;
-            if (markOpeningAsUnread)
-                UnreadCount = Mathf.Max(1, UnreadCount + 1);
+            if (deferOpeningLines)
+            {
+                pendingOpeningLines = openingLines;
+                if (string.IsNullOrWhiteSpace(LastPreviewText))
+                    LastPreviewText = openingLines[0];
+                if (markOpeningAsUnread)
+                    UnreadCount = Mathf.Max(1, UnreadCount + 1);
+            }
+            else
+            {
+                for (int i = 0; i < openingLines.Length; i++)
+                {
+                    string line = openingLines[i];
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    chatHistory.Add(new ChatLogEntry(ChatSenderRole.Partner, DisplayName, line));
+                    LastPreviewText = line;
+                }
+                if (markOpeningAsUnread)
+                    UnreadCount = Mathf.Max(openingLines.Length, UnreadCount + openingLines.Length);
+            }
         }
         else if (string.IsNullOrWhiteSpace(LastPreviewText))
         {
@@ -405,13 +516,29 @@ public sealed class ConversationRecord
         if (updatePreview && !content.StartsWith("——"))
         {
             string preview = ExternalLinkRegistry.FormatPreviewText(content);
-            LastPreviewText = role == ChatSenderRole.Agent ? $"[Agent] {preview}" : preview;
+            LastPreviewText = role == ChatSenderRole.Agent ? $"[{(AgentName == "AGENT" ? "Agent" : AgentName)}] {preview}" : preview;
         }
 
         if (updatePreview && !isCurrentlyOpen && role != ChatSenderRole.Agent && !content.StartsWith("——"))
         {
             UnreadCount++;
         }
+    }
+
+    // 精确替换被撤回的那条历史气泡。重新打开聊天时也不会重新显示原文。
+    public bool RecallPartnerLine(string original, string sender)
+    {
+        for (int i = chatHistory.Count - 1; i >= 0; i--)
+        {
+            var item = chatHistory[i];
+            if (item.Role != ChatSenderRole.Partner ||
+                ChatMarkupHelper.StripInlineMarkupForPlainText(item.Content) != original) continue;
+            var notice = sender + "撤回了一条消息";
+            chatHistory[i] = new ChatLogEntry(ChatSenderRole.System, "", notice);
+            if (i == chatHistory.Count - 1) LastPreviewText = notice;
+            return true;
+        }
+        return false;
     }
 
     public void UpdateLastAgentDeliveryState(ChatDeliveryState state)

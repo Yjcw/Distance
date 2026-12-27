@@ -37,10 +37,19 @@ public sealed class DraftSlotView : MonoBehaviour
             : $"{data.tokenCost}T";
         label.text = data.fusionRole == FusionRole.None ? $"{shortName} · {costStr}" :
             $"{shortName} {slot.From}→{slot.To}{(slot.FitState == DistanceFitState.SweetSpot ? "★" : "")}";
+        if (data.fusionRole != FusionRole.None)
+        {
+            string line = slot.Message.GetAgentLine().Replace("\n", " ").Trim();
+            int limit = totalSlots >= 4 ? 5 : 7;
+            if (line.Length > limit)
+                line = line.Substring(0, char.IsHighSurrogate(line[limit-1]) ? limit-1 : limit) + "…";
+            label.text = line;
+        }
         label.resizeTextForBestFit = true;
         label.resizeTextMinSize = 10;
         label.resizeTextMaxSize = 14;
-        label.color = error ? red : new Color(0.118f, 0.161f, 0.231f);
+        label.color = error ? red : data.fusionRole == FusionRole.None
+            ? new Color(0.118f, 0.161f, 0.231f) : Color.Lerp(badge.color, Color.black, .42f);
         alert.gameObject.SetActive(error);
         if (error) alertText.text = slot.HasTokenDeficit ? $"缺{slot.DeficitAmount}T" : "未解锁";
         left.gameObject.SetActive(index > 0);

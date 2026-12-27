@@ -6,14 +6,6 @@
   "nextStageId": "stage_02_latenight",
   "initialConversations": [
     {
-      "conversationId": "guide_admin",
-      "contactName": "Administrator",
-      "initialMode": "StoryChat",
-      "storyId": "story_stage_01_prologue_1",
-      "markUnreadOnAppear": true,
-      "battleCaseId": ""
-    },
-    {
       "conversationId": "sys_memo",
       "contactName": "系统备忘录",
       "initialMode": "ReadOnly",
@@ -24,10 +16,90 @@
   ],
   "eventRules": [
     {
-      "ruleName": "委托确认后：延迟弹出小林对话（先轻聊再原地切对战）",
+      "ruleName": "admin消息",
+      "triggerType": "OnConversationOpened",
+      "triggerConversationId": "sys_memo",
+      "triggerFlag": "",
+      "triggerOnce": true,
+      "delaySeconds": 3,
+      "actions": [
+        {
+          "actionType": "PopConversation",
+          "targetConversationId": "",
+          "senderName": "",
+          "messageText": "",
+          "conversationEntry": {
+            "conversationId": "guide_admin",
+            "contactName": "Administrator",
+            "initialMode": "StoryChat",
+            "markUnreadOnAppear": true,
+            "storyId": "story_stage_01_prologue_1"
+          }
+        }
+      ]
+    },
+    {
+      "ruleName": "admin说完后",
       "triggerType": "OnStoryFlag",
       "triggerConversationId": "guide_admin",
-      "triggerFlag": "briefing_done",
+      "triggerFlag": "start_finished",
+      "triggerOnce": true,
+      "delaySeconds": 5,
+      "actions": [
+        {
+          "actionType": "PopConversation",
+          "conversationEntry": {
+            "conversationId": "心距1.0",
+            "contactName": "心距 1.0",
+            "initialMode": "StoryChat",
+            "storyId": "story_stage_01_prologue_2",
+            "battleCaseId": "case_teach",
+            "markUnreadOnAppear": true
+          }
+        }
+      ]
+    },
+    {
+      "ruleName": "教学通过，归档模拟对话",
+      "triggerType": "OnBattleWon",
+      "triggerConversationId": "心距1.0",
+      "triggerOnce": true,
+      "delaySeconds": 0.5,
+      "actions": [
+        {
+          "actionType": "SwitchConversationMode",
+          "targetConversationId": "心距1.0",
+          "targetMode": "ReadOnly",
+          "targetReadOnlyHint": "模拟演练已完成 · 可回顾教学记录",
+          "messageText": "祝您今晚沟通愉快。"
+        }
+      ]
+    },
+    {
+      "ruleName": "第一份委托 · 晨光的雨夜消息",
+      "triggerType": "OnBattleWon",
+      "triggerConversationId": "心距1.0",
+      "triggerOnce": true,
+      "delaySeconds": 2,
+      "actions": [
+        {
+          "actionType": "PopConversation",
+          "conversationEntry": {
+            "conversationId": "client_chenguang",
+            "contactName": "委托人 · 晨光",
+            "initialMode": "StoryChat",
+            "storyId": "story_s1_chenguang",
+            "markUnreadOnAppear": true
+          }
+        }
+      ],
+      "storyTime": "21:47"
+    },
+    {
+      "ruleName": "晨光确认后，接通小林",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "client_chenguang",
+      "triggerFlag": "xiaolin_accepted",
       "triggerOnce": true,
       "delaySeconds": 0.9,
       "actions": [
@@ -35,41 +107,69 @@
           "actionType": "PopConversation",
           "conversationEntry": {
             "conversationId": "case_xiaolin",
-            "contactName": "测试联系人 · 小林",
+            "contactName": "小林",
             "initialMode": "StoryChat",
             "storyId": "story_s1_xiaolin_intro",
             "battleCaseId": "case_xiaolin",
             "markUnreadOnAppear": true
           }
         }
-      ]
+      ],
+      "storyTime": "22:08"
     },
     {
-      "ruleName": "小林对战胜利：归档为只读并留下释然尾声",
-      "triggerType": "OnBattleWon",
-      "triggerConversationId": "case_xiaolin",
-      "triggerOnce": true,
-      "delaySeconds": 0.15,
-      "actions": [
-        {
-          "actionType": "SwitchConversationMode",
-          "targetConversationId": "case_xiaolin",
-          "targetMode": "ReadOnly",
-          "targetReadOnlyHint": "本次会话已达成理解 · 可随时回顾历史聊天记录",
-          "messageText": "谢谢你愿意这样耐心听我说完……心里轻松多了。"
-        }
-      ]
-    },
-    {
-      "ruleName": "小林对战胜利：推进至第二阶段",
+      "ruleName": "小林 · 伞撑开点儿",
       "triggerType": "OnBattleWon",
       "triggerConversationId": "case_xiaolin",
       "triggerOnce": true,
       "delaySeconds": 1.1,
       "actions": [
         {
-          "actionType": "AdvanceToNextStage",
-          "overrideNextStageId": "stage_02_latenight"
+          "actionType": "SwitchConversationMode",
+          "targetConversationId": "case_xiaolin",
+          "targetMode": "ReadOnly",
+          "targetReadOnlyHint": "今晚的对话已结束 · 可回顾聊天记录",
+          "messageText": "伞撑开点儿，一把就够了。"
+        }
+      ]
+    },
+    {
+      "ruleName": "晨光 · 误发附件",
+      "triggerType": "OnBattleWon",
+      "triggerConversationId": "case_xiaolin",
+      "triggerOnce": true,
+      "delaySeconds": 3,
+      "storyTime": "22:26",
+      "actions": [
+        {
+          "actionType": "SwitchConversationMode",
+          "targetConversationId": "client_chenguang",
+          "targetMode": "StoryChat",
+          "targetStoryId": "story_s1_walk_home"
+        }
+      ]
+    },
+    {
+      "ruleName": "雨夜动态 · 阿哲收到回复",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "client_chenguang",
+      "triggerFlag": "walk_home",
+      "triggerOnce": true,
+      "delaySeconds": 2,
+      "storyTime": "22:51",
+      "unlockKey": "rain_hotpot",
+      "actions": []
+    },
+    {
+      "ruleName": "归档后进入深夜",
+      "triggerType": "OnStoryFlag",
+      "triggerConversationId": "client_chenguang",
+      "triggerFlag": "walk_home",
+      "triggerOnce": true,
+      "delaySeconds": 10,
+      "actions": [
+        {
+          "actionType": "AdvanceToNextStage"
         }
       ]
     }

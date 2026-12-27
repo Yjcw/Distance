@@ -73,9 +73,11 @@ public static class GameDataValidator
             SessionCaseSO c = kv.Value;
             if (c == null) continue;
 
-            if (c.starterMessages == null || c.starterMessages.Count == 0)
+            bool hasInitialCards = (c.starterMessages != null && c.starterMessages.Count > 0) ||
+                                   (c.starterHand != null && c.starterHand.Count > 0);
+            if (!hasInitialCards)
             {
-                Debug.LogError($"[GameDataValidator] 对战关 '{c.caseId}' 的 starterMessages 为空，开局将抽不到牌。");
+                Debug.LogError($"[GameDataValidator] 对战关 '{c.caseId}' 的 starterMessages 与 starterHand 均为空，开局将抽不到牌。");
                 report.ErrorCount++;
             }
             if (c.UsesFusion)

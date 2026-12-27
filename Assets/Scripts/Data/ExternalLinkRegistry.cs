@@ -38,6 +38,9 @@ public struct ExternalLinkTheme
 [Serializable]
 public class ExternalLinkCommentReply
 {
+    public string readKey;
+    public string requiresKey;
+    public bool Visible => StoryProgress.Allows(requiresKey);
     public string authorName;
     public string replyToAuthor;
     public string timeText;
@@ -98,7 +101,7 @@ public class ExternalLinkEntry
             {
                 for (int j = 0; j < c.replies.Length; j++)
                 {
-                    if (c.replies[j] != null) total++;
+                    if (c.replies[j] != null && c.replies[j].Visible) total++;
                 }
             }
         }
@@ -372,10 +375,10 @@ public static class ExternalLinkRegistry
                 theme = new ExternalLinkTheme
                 {
                     Category = ExternalLinkCategory.Social,
-                    AccentColor = new Color(0.231f, 0.510f, 0.965f, 1f),
-                    CardTintBg = new Color(0.953f, 0.969f, 0.996f, 1f),
-                    BadgeBg = new Color(0.898f, 0.937f, 0.988f, 1f),
-                    BadgeFg = new Color(0.180f, 0.427f, 0.855f, 1f),
+                    AccentColor = new Color(0.278f, 0.443f, 0.365f, 1f),
+                    CardTintBg = new Color(0.941f, 0.961f, 0.929f, 1f),
+                    BadgeBg = new Color(0.878f, 0.925f, 0.871f, 1f),
+                    BadgeFg = new Color(0.247f, 0.408f, 0.314f, 1f),
                     PreviewTag = "[动态]",
                     DefaultBadgeLabel = "微光动态",
                     TabSuffix = "动态",

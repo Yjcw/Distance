@@ -109,7 +109,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
     private static readonly Color TextPrimary = new Color(0.118f, 0.161f, 0.231f, 1f);
     private static readonly Color TextCardName = new Color(0.200f, 0.255f, 0.333f, 1f);
-    private static readonly Color TextNarrative = new Color(0.392f, 0.455f, 0.545f, 1f);
+    private static readonly Color TextNarrative = new Color32(39, 59, 51, 255);
     private static readonly Color TextMuted = new Color(0.478f, 0.529f, 0.604f, 1f);
     private static readonly Color DangerRed = new Color(0.863f, 0.149f, 0.149f, 1f);
     private static readonly Color FreeEmerald = new Color(0.020f, 0.588f, 0.412f, 1f);
@@ -121,6 +121,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     private bool isInteractable;
     private bool isHovering;
     private bool isSelected;
+    private string planMark;
     private int boundQueueOrder;
     private MessageCardDynamicContext boundDynamic;
     private MessageInstance boundInstance;
@@ -151,6 +152,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
     private void OnDisable()
     {
+        FinishTravel();
         isHovering = false;
         isSelected = false;
         boundQueueOrder = 0;
@@ -169,6 +171,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     {
         if (!Application.isPlaying) return;
 
+        UpdateHoverArt();
         // 可融合联动呼吸流光（纯透明度脉动，不改 localScale，绝不糊字）
         if (pulseMergeRing && hoverRingImage != null && hoverRingImage.gameObject.activeSelf)
         {
@@ -227,6 +230,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         MessageCardDynamicContext dynamicContext = default)
     {
         boundHandIndex = handIndex;
+        planMark = null;
         boundInstance = instance;
         boundFitState = fitState;
         boundCanAfford = canAfford;
@@ -243,6 +247,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
         isInteractable = boundQueueOrder > 0 || (fitState != DistanceFitState.Locked && (canAfford || allowQueueEvenIfTightTokens));
         if (button != null) button.interactable = isInteractable;
+        if (canvasGroup != null) canvasGroup.alpha = 1f;
 
         baseVisualState = ResolveVisualState(instance.Data, fitState, canAfford || boundQueueOrder > 0);
         RenderCardContent(instance, fitState, baseVisualState, currentDistance, boundMaxDistance, currentBarrier, showHoverOverlay: isSelected);
@@ -273,6 +278,28 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         if (isSelected == next) return;
         isSelected = next;
         RefreshInteractiveVisuals();
+    }
+
+    internal void MarkPlan(string label)
+    {
+        planMark = label;
+        isSelected = isInteractable;
+        RefreshInteractiveVisuals();
+    }
+
+    public void SetInputLocked(bool locked)
+    {
+        if (locked)
+        {
+            isInteractable = false;
+            isHovering = false;
+            if (button != null) button.interactable = false;
+            if (canvasGroup != null) canvasGroup.alpha = 0.58f;
+        }
+        else if (canvasGroup != null)
+        {
+            canvasGroup.alpha = 1f;
+        }
     }
 
     public void ApplyExplicitVisualState(
@@ -341,6 +368,10 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         Color catColor = styleSet != null
             ? styleSet.GetCardColor(data.color)
             : MessageCardStyleSetSO.GetDefaultCardColor(data.color);
+        if (data.color == CardColor.Warm) catColor = new Color32(164, 74, 36, 255);
+        else if (data.color == CardColor.Cool) catColor = new Color32(34, 108, 97, 255);
+        else if (data.color == CardColor.Insight) catColor = new Color32(99, 87, 136, 255);
+        voiceTint = catColor;
         Color catLightBg = MessageCardStyleSetSO.GetCardLightBg(data.color);
 
         bool isLocked = visualState == MessageCardVisualState.Locked;
@@ -596,10 +627,14 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         RenderEffectStrip(data, fitState, isSweet, isBacklash, isLocked, currentBarrier, uiFont);
         RenderBonusRow(data, catColor, isLocked, uiFont);
 
-        // 7. L3 轻量化叙事台词（11px 思源宋体，柔和灰让位给玩法信息）
+        // 7. L3 叙事台词，长句适应剩余空间
         if (titleText != null)
         {
             titleText.font = narrativeFont;
+            titleText.fontSize = 15;
+            titleText.resizeTextForBestFit = true;
+            titleText.resizeTextMinSize = 11;
+            titleText.resizeTextMaxSize = 15;
             string rawLine = instance.GetAgentLine();
             if (!string.IsNullOrEmpty(rawLine) && !rawLine.StartsWith("“") && !rawLine.StartsWith("「") && !rawLine.StartsWith("（"))
                 rawLine = $"“{rawLine}”";
@@ -994,7 +1029,13 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         Color bg = Color.clear;
         Color fg = TextPrimary;
 
-        if (isLocked)
+        if (planMark != null)
+        {
+            label = planMark;
+            bg = planMark == "移出本场" ? LockBadgeBg : planMark == "待弃" ? ChipAmberBg : ChipPurpleBg;
+            fg = planMark == "移出本场" ? Color.white : planMark == "待弃" ? ChipAmberFg : ChipPurpleFg;
+        }
+        else if (isLocked)
         {
             label = (data.requiresZeroBarrier && currentBarrier > 0) ? "心防未破 · 需距 0" : data.requiresZeroBarrier && data.playableZone.kind == DistanceRuleKind.ZeroOnly ? "心防已破 · 需距 0" : "距离不符";
             icon = styleSet != null ? styleSet.lockIcon : null;
@@ -1105,6 +1146,7 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
     public void OnPointerEnter(PointerEventData eventData)
     {
+        if (travelling) return;
         isHovering = true;
         RefreshInteractiveVisuals();
 
@@ -1115,14 +1157,53 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
     public void OnPointerExit(PointerEventData eventData)
     {
         isHovering = false;
+        if (travelling) return;
         RefreshInteractiveVisuals();
 
         if (boundHandIndex >= 0)
             HoverChanged?.Invoke(boundHandIndex, false);
     }
 
+    internal MessageInstance BoundMessage => boundInstance;
+    private CanvasGroup travelGroup;
+    private bool travelling;
+    private float restingAlpha;
+    private bool restingRaycasts;
+    private Vector2 restingPosition;
+
+    // 在视觉子层移动，外层仍交给 HorizontalLayoutGroup。独立透明度保留开场白的置灰状态。
+    internal void Travel(Vector2 offset, float opacity)
+    {
+        if (visualRoot == null) return;
+        if (!travelling)
+        {
+            if (travelGroup == null && !TryGetComponent(out travelGroup))
+                travelGroup = gameObject.AddComponent<CanvasGroup>();
+            restingAlpha = travelGroup.alpha;
+            restingRaycasts = travelGroup.blocksRaycasts;
+            travelGroup.blocksRaycasts = false;
+            restingPosition = visualRoot.anchoredPosition;
+            travelling = true;
+        }
+        travelGroup.alpha = restingAlpha * Mathf.Clamp01(opacity);
+        visualRoot.anchoredPosition = BattleCardMotion.Reduced ? restingPosition : restingPosition + new Vector2(Mathf.Round(offset.x), Mathf.Round(offset.y));
+    }
+
+    internal void FinishTravel()
+    {
+        if (!travelling) return;
+        travelling = false;
+        if (travelGroup != null)
+        {
+            travelGroup.alpha = restingAlpha;
+            travelGroup.blocksRaycasts = restingRaycasts;
+        }
+        if (visualRoot != null) visualRoot.anchoredPosition = restingPosition;
+    }
+
     private void RefreshInteractiveVisuals()
     {
+        if (travelling) return;
         bool elevated = isInteractable && (isSelected || isHovering);
 
         if (visualRoot != null)
@@ -1143,8 +1224,60 @@ public class MessageItemView : MonoBehaviour, IPointerEnterHandler, IPointerExit
         }
     }
 
+    // 两个图层随手牌池复用，不接收射线，也不参与布局计算。
+    private RawImage rainLayer, voiceLayer;
+    private float hoverAmount;
+    private Color voiceTint;
+
+    private static RawImage Decoration(RectTransform parent, string key)
+    {
+        var go = new GameObject(key, typeof(RectTransform), typeof(RawImage), typeof(LayoutElement));
+        go.layer = parent.gameObject.layer;
+        go.transform.SetParent(parent, false);
+        go.GetComponent<LayoutElement>().ignoreLayout = true;
+        var img = go.GetComponent<RawImage>();
+        img.texture = Resources.Load<Texture2D>("UI/" + key);
+        img.raycastTarget = false;
+        img.color = Color.clear;
+        return img;
+    }
+
+    private void UpdateHoverArt()
+    {
+        bool active = isHovering && isInteractable && boundHandIndex >= 0 && titleText && tokenBadgeImage &&
+            boundInstance?.Data != null && baseVisualState != MessageCardVisualState.Locked;
+        if (!active && hoverAmount <= 0f) return;
+        if (!rainLayer)
+        {
+            rainLayer = Decoration((RectTransform)titleText.transform.parent, "ChatRain");
+            rainLayer.transform.SetSiblingIndex(titleText.transform.GetSiblingIndex());
+            voiceLayer = Decoration((RectTransform)tokenBadgeImage.transform.parent, "ChatWave");
+            var wave = voiceLayer.rectTransform;
+            wave.anchorMin = wave.anchorMax = wave.pivot = new Vector2(1f, .5f);
+            wave.anchoredPosition = new Vector2(-59, 0);
+            wave.sizeDelta = new Vector2(40, 15);
+        }
+        RectTransform textRect = titleText.rectTransform;
+        var rain = rainLayer.rectTransform;
+        rain.anchorMin = textRect.anchorMin;
+        rain.anchorMax = textRect.anchorMax;
+        rain.pivot = textRect.pivot;
+        rain.sizeDelta = textRect.sizeDelta;
+        rain.anchoredPosition = textRect.anchoredPosition;
+        hoverAmount = Mathf.MoveTowards(hoverAmount, active ? 1f : 0f, Time.unscaledDeltaTime / .22f);
+        float a = Mathf.SmoothStep(0, 1, hoverAmount);
+        rainLayer.color = new Color(1f, 1f, 1f, rainLayer.texture ? a * .20f : 0f);
+        bool room = !cardNameText || !cardNameText.gameObject.activeSelf ||
+            cardNameText.rectTransform.TransformPoint(cardNameText.rectTransform.rect.max).x + 4 <
+            voiceLayer.rectTransform.TransformPoint(voiceLayer.rectTransform.rect.min).x;
+        voiceLayer.color = new Color(voiceTint.r, voiceTint.g, voiceTint.b, voiceLayer.texture && room ? a * .85f : 0f);
+    }
+
     private void ResetVisualTransform()
     {
+        hoverAmount = 0;
+        if (rainLayer) rainLayer.color = Color.clear;
+        if (voiceLayer) voiceLayer.color = Color.clear;
         if (visualRoot != null)
         {
             visualRoot.anchoredPosition = Vector2.zero;

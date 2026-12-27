@@ -86,8 +86,7 @@ public class TokenMeterView : MonoBehaviour
             }
             else if (cachedPreviewCost > 0)
             {
-                int after = Mathf.Max(0, cachedCurrent - cachedPreviewCost);
-                countText.text = $"{after}/{cachedMax}";
+                countText.text = $"{cachedCurrent}/{cachedMax}";
                 countText.color = TextPreview;
             }
             else
@@ -100,7 +99,7 @@ public class TokenMeterView : MonoBehaviour
 
     private void Update()
     {
-        if (!Application.isPlaying || orbImages == null) return;
+        if (!Application.isPlaying || orbImages == null || BattleCardMotion.Reduced) return;
         float pulse = 1f + Mathf.Sin(Time.unscaledTime * 8.5f) * 0.11f;
         for (int i = 0; i < orbImages.Length && i < pulsingMask.Length; i++)
         {
