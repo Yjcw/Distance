@@ -73,19 +73,6 @@ Assets/
 
 ---
 
-## Windows 打包发布步骤
-
-1. **检查 Build Settings**：打开 `File -> Build Profiles`（Unity 6；旧菜单位置为 `Build Settings`），确认平台为 **Windows (x86_64)**，且 **Scene List** 已勾选 `Assets/Scenes/BattleScene.unity`（索引 `0`）。
-2. **设置应用信息（Player Settings）**：点击左下角 `Player Settings...`，建议修改：
-   - **Company Name**：团队或个人名称（避免默认 `DefaultCompany`）
-   - **Product Name**：`心距` 或 `Distance`（避免默认 `My project (1)`）
-   - **Resolution and Presentation**：推荐 `Fullscreen Mode = Fullscreen Window`（或 `Windowed` 并勾选 `Resizable Window` 方便多分辨率测试），默认分辨率 `1920 × 1080`。
-   - **Other Settings -> Scripting Backend**：快速测试选 `Mono`，正式发布可选 `IL2CPP`（需安装 Visual Studio C++ 桌面开发工具）。
-3. **执行构建**：回到 `Build Profiles`，点击 **Build**（或 **Build And Run**），选择一个**项目目录外的空文件夹**（如 `Builds/Distance_Win64`）输出即可。
-4. **分发打包**：将输出目录内的 `.exe`、`_Data/`、`UnityPlayer.dll`、`MonoBleedingEdge/`（或 `GameAssembly.dll`）整体压缩为 `.zip` 分发，**不可只单独拷贝 `.exe`**。
-
----
-
 ## 数据校验与扩展
 
 所有剧情对话、卡牌数值、外链帖子与线索均以 UTF-8 JSON 存放在 `Assets/Resources/GameData/` 下，启动时由 `GameDataLoader` 加载并经 `GameDataValidator` 校验引用完整性（关卡、会话、卡牌、线索、外链 ID）。修改 JSON 后无需重新绑定场景即可直接生效。
